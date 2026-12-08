@@ -80,6 +80,7 @@ jobs:
             ./scripts/podcast-integration-test.sh
             if grep -q 'void bluetoothButtonsAndLegacySkipsSeekWithinEpisode' app/src/androidTest/java/dev/rewindamp/PodcastQueueIntegrationTest.java; then PODCAST_TEST_CLASSES=dev.rewindamp.PodcastQueueIntegrationTest#bluetoothButtonsAndLegacySkipsSeekWithinEpisode ./scripts/podcast-integration-test.sh; fi
             if grep -q 'void signsInWithNamedAccountAndPreservesSeparateStorage' app/src/androidTest/java/dev/rewindamp/PodcastIntegrationTest.java; then PODCAST_TEST_CLASSES=dev.rewindamp.PodcastIntegrationTest#signsInWithNamedAccountAndPreservesSeparateStorage ./scripts/podcast-integration-test.sh; fi
+            if grep -q 'void searchesCatalogueSubscribesWithFuturePassAndUnsubscribes' app/src/androidTest/java/dev/rewindamp/PodcastIntegrationTest.java; then PODCAST_TEST_CLASSES=dev.rewindamp.PodcastIntegrationTest#searchesCatalogueSubscribesWithFuturePassAndUnsubscribes ./scripts/podcast-integration-test.sh; fi
       - name: Preserve emulator test diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

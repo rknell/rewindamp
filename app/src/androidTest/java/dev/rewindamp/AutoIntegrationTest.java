@@ -78,7 +78,11 @@ public class AutoIntegrationTest {
     @Test public void carReconnectResumesPodcastPositionAndSpeedAfterServicesRestart()throws Exception{
         var library=fixture();var phone=playPodcast(library);
         main(()->{phone.pause();phone.seekTo(20000);phone.setPlaybackSpeed(1.5f);});helpers.waitFor(()->fixtureHelper.positionNear(phone,20000));assertTrue(LastPlayback.podcasts(context));
-        main(phone::release);controllers.remove(phone);context.stopService(new Intent(context,PodcastPlaybackService.class));helpers.waitFor(()->!running(PodcastPlaybackService.class));
+        helpers.waitFor(()->library.store.read("podcast-now").optDouble("speed")==1.5);
+        main(phone::release);controllers.remove(phone);
+        Intent service=new Intent(context,PodcastPlaybackService.class);
+        // Media3 can enqueue its foreground start while the pause is being delivered.
+        helpers.waitFor(()->{context.stopService(service);return !running(PodcastPlaybackService.class);});
         connectCar();final MediaController[] control={null};main(()->{control[0]=new MediaController(context,car.getSessionToken());control[0].getTransportControls().play();});carPlaying(control[0]);
         main(()->{assertEquals("Queue newest",control[0].getMetadata().getString(android.media.MediaMetadata.METADATA_KEY_TITLE));assertTrue(control[0].getPlaybackState().getPosition()>=19000);assertEquals(1.5f,control[0].getPlaybackState().getPlaybackSpeed(),.01f);control[0].getTransportControls().pause();control[0].getTransportControls().seekTo(20000);});Thread.sleep(300);
         main(()->control[0].getTransportControls().skipToNext());helpers.waitFor(()->{boolean[] sought={false};main(()->sought[0]=Math.abs(control[0].getPlaybackState().getPosition()-50000)<1500);return sought[0];});
