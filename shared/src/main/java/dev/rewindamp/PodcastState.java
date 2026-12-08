@@ -3,7 +3,9 @@ package dev.rewindamp;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 class PodcastState {
@@ -15,6 +17,19 @@ class PodcastState {
         try{JSONObject value=api.request("/api/feeds",null);store.write("podcast-feeds",value);return value.getJSONArray("items");}
         catch(Exception e){if(e.getMessage()!=null&&e.getMessage().contains("HTTP 401"))throw e;JSONArray cached=store.read("podcast-feeds").optJSONArray("items");if(cached!=null)return cached;throw e;}
     }
+    synchronized void unsubscribe(String feedId) throws Exception {
+        api.request("/api/feeds/" + UrlEncoding.encode(feedId) + "/unsubscribe", new JSONObject());
+        JSONObject snapshot = store.read("podcast-feeds");
+        JSONArray items = snapshot.optJSONArray("items");
+        if (items == null) return;
+        for (int i = 0; i < items.length(); i++) {
+            if (feedId.equals(items.getJSONObject(i).getString("id"))) {
+                items.remove(i);
+                store.write("podcast-feeds", snapshot);
+                return;
+            }
+        }
+    }
     boolean oldest(String feed){return store.read("podcast-preferences").optBoolean("oldest:"+(feed==null?"all":feed));}
     boolean showPlayed(){return store.read("podcast-preferences").optBoolean("show_played");}
     void preference(String key,boolean value){try{JSONObject prefs=store.read("podcast-preferences");prefs.put(key,value);store.writeChecked("podcast-preferences",prefs);}catch(Exception e){throw new IllegalStateException(e);}}
@@ -25,13 +40,23 @@ class PodcastState {
         try{value=api.request(path,null);fresh=true;store.write(path,value);}
         catch(Exception e){fresh=false;value=store.read(path);if(!value.has("items"))throw e;}
         List<JSONObject> result=new ArrayList<>();JSONArray rows=value.getJSONArray("items");
-        synchronized(this){for(int i=0;i<rows.length();i++){
-            JSONObject episode=rows.getJSONObject(i);String id=episode.getString("id");JSONObject local=episode(id);
-            if(hasPending(id)||!fresh){for(String key:List.of("position","state","epoch"))if(local.has(key))episode.put(key,local.get(key));}
-            else{JSONObject journal=journal();JSONObject states=journal.getJSONObject("states");states.remove(id);store.writeChecked("podcast-journal",journal);}
-            store.write("episode:"+id,episode);
-            if(!inbox||!List.of("played","dismissed").contains(episode.optString("state")))result.add(episode);
-        }}return result;
+        synchronized(this){
+            JSONArray subscriptions=fresh?null:store.read("podcast-feeds").optJSONArray("items");
+            Set<String> subscribedIds=new HashSet<>();
+            if(subscriptions!=null){
+                for(int i=0;i<subscriptions.length();i++)subscribedIds.add(subscriptions.getJSONObject(i).getString("id"));
+            }
+            for(int i=0;i<rows.length();i++){
+                JSONObject episode=rows.getJSONObject(i);
+                if(subscriptions!=null&&!subscribedIds.contains(episode.optString("feed_id")))continue;
+                String id=episode.getString("id");JSONObject local=episode(id);
+                if(hasPending(id)||!fresh){for(String key:List.of("position","state","epoch"))if(local.has(key))episode.put(key,local.get(key));}
+                else{JSONObject journal=journal();JSONObject states=journal.getJSONObject("states");states.remove(id);store.writeChecked("podcast-journal",journal);}
+                store.write("episode:"+id,episode);
+                if(!inbox||!List.of("played","dismissed").contains(episode.optString("state")))result.add(episode);
+            }
+        }
+        return result;
     }
     synchronized JSONObject journal(){
         JSONObject value=store.read("podcast-journal");try{if(!value.has("events"))value.put("events",new JSONArray());if(!value.has("states"))value.put("states",new JSONObject());}catch(Exception e){throw new IllegalStateException(e);}return value;

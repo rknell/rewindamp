@@ -74,7 +74,7 @@ final class Retro {
     static final class MetalButton extends Button {
         final Paint p=new Paint(3);String symbol="";
         MetalButton(Context c,String label){super(c);setAllCaps(false);setText(label);setTextSize(10);setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));setTextColor(0xFF283A46);setGravity(android.view.Gravity.CENTER);setPadding(2,0,2,0);setMinimumWidth(0);setMinWidth(0);setMinimumHeight(0);setMinHeight(0);setBackground(null);}
-        MetalButton icon(String value){if(symbol.equals(value))return this;symbol=value;invalidate();setText("");setContentDescription(switch(value){case "previous"->"Previous track";case "next"->"Next track";case "play"->"Play";case "pause"->"Pause";case "stop"->"Stop";case "settings"->"Settings";case "back15"->"Jump back 15 seconds";case "forward30"->"Jump forward 30 seconds";case "edit"->"Edit subscription";default->"Browse music";});return this;}
+        MetalButton icon(String value){if(symbol.equals(value))return this;symbol=value;invalidate();setText("");setContentDescription(switch(value){case "previous"->"Previous track";case "next"->"Next track";case "play"->"Play";case "pause"->"Pause";case "stop"->"Stop";case "settings"->"Settings";case "back15"->"Jump back 15 seconds";case "forward30"->"Jump forward 30 seconds";case "more"->"More options";default->"Browse music";});return this;}
         @Override protected void onDraw(Canvas c){float d=getResources().getDisplayMetrics().density;float l=2*d,t=Math.max(2*d,(getHeight()-30*d)/2),r=getWidth()-2*d,b=getHeight()-t;
             p.setShader(new LinearGradient(0,t,0,b,new int[]{Skin.METAL_LIGHT,Skin.METAL_MID,Skin.METAL_BASE},null,Shader.TileMode.CLAMP));c.drawRect(l,t,r,b,p);p.setShader(null);
             p.setColor(isPressed()?0xFF596E7D:0xFFF3FCFD);c.drawRect(l,t,r,t+2*d,p);c.drawRect(l,t,l+2*d,b,p);p.setColor(0xFF546775);c.drawRect(l,b-2*d,r,b,p);c.drawRect(r-2*d,t,r,b,p);
@@ -90,10 +90,7 @@ final class Retro {
             case "pause"->{c.drawRect(x-6,y-8,x-2,y+8,p);c.drawRect(x+2,y-8,x+6,y+8,p);}
             case "stop"->c.drawRect(x-6,y-6,x+6,y+6,p);
             case "sleep"->{Path moon=new Path();moon.moveTo(x+4,y-9);moon.cubicTo(x-12,y-10,x-12,y+10,x+4,y+9);moon.cubicTo(x-4,y+6,x-4,y-6,x+4,y-9);c.drawPath(moon,p);}
-            case "edit"->{
-                c.save();c.rotate(-40,x,y);c.drawRect(x-2,y-8,x+2,y+5,p);
-                Path tip=new Path();tip.moveTo(x-2,y+6);tip.lineTo(x+2,y+6);tip.lineTo(x,y+10);tip.close();c.drawPath(tip,p);c.restore();
-            }
+            case "more"->{c.drawCircle(x,y-6,1.5f,p);c.drawCircle(x,y,1.5f,p);c.drawCircle(x,y+6,1.5f,p);}
             case "back15","forward30"->{
                 boolean back=symbol.equals("back15");p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.6f);
                 c.drawArc(x-9,y-9,x+9,y+9,back?210:330,240,false,p);p.setStyle(Paint.Style.FILL);

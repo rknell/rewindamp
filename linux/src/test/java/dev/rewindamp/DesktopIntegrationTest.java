@@ -292,7 +292,17 @@ public final class DesktopIntegrationTest {
             PodcastState other = new PodcastState(listener, new DesktopStore(directory, listener.server, listener.storageAccount()));
             JSONObject sameEpisode = other.episodes(null, false, 0).get(0);
             assert sameEpisode.getString("id").equals(id) && sameEpisode.getDouble("position") == 0;
-            assert other.feeds().getJSONObject(0).getString("mode").equals("manual");
+            JSONObject subscription = other.feeds().getJSONObject(0);
+            assert subscription.getString("mode").equals("manual");
+            other.event(id, 8_000, "progress");
+            other.sync();
+            other.unsubscribe(subscription.getString("id"));
+            assert other.store.read("podcast-feeds").getJSONArray("items").length() == 0;
+            assert other.feeds().length() == 0 && other.episodes(null, false, 0).isEmpty();
+            assert podcasts.feeds().length() == 1 && podcasts.episodes(null, false, 0).get(0).getBoolean("downloaded");
+            listener.request("/api/feeds", new JSONObject()
+                .put("url", subscription.getString("url")).put("mode", "manual"));
+            assert other.episodes(null, false, 0).get(0).getDouble("position") == 8.0;
         } finally {
             jellyfin.request("POST", "/Sessions/Logout", null);
         }

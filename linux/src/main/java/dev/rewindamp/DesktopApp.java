@@ -330,7 +330,7 @@ final class DesktopApp {
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(column(row(podcastConnection, button("Find shows", this::discovery), button("Refresh", this::loadFeeds),
                 button("Podcast settings", this::podcastSettings)),
-            row(shows, filter, order, button("Edit subscription", this::editPass))), BorderLayout.NORTH);
+            row(shows, filter, order, button("Manage subscription", this::manageSubscription))), BorderLayout.NORTH);
         panel.add(episodes.scroll);
         return DesktopTheme.panel("PODCAST LIBRARY", panel);
     }
@@ -966,7 +966,10 @@ final class DesktopApp {
                 shows.addItem(show.optString("title"));
                 if (show.optString("id").equals(feed)) index = i + 1;
             }
-            if (index == 0) feed = null;
+            if (index == 0 && feed != null) {
+                feed = null;
+                connection.store.write("podcast-browser", new JSONObject().put("feed", ""));
+            }
             shows.setSelectedIndex(index);
             order.setSelectedIndex(connection.oldest(feed) ? 1 : 0);
             changingShows = false;
@@ -1135,12 +1138,40 @@ final class DesktopApp {
         });
     }
 
-    private void editPass() {
-        if (podcasts == null || feed == null) { say("Choose a show to edit its subscription."); return; }
-        for (JSONObject show : feeds) if (show.optString("id").equals(feed)) {
-            pass(show.optString("title"), show.getString("url"), false);
-            return;
+    private JSONObject selectedShow() {
+        for (JSONObject show : feeds) {
+            if (show.optString("id").equals(feed)) return show;
         }
+        return null;
+    }
+
+    private void manageSubscription() {
+        JSONObject show = selectedShow();
+        if (show == null) { say("Choose a show to manage its subscription."); return; }
+        PodcastState connection = podcasts;
+        String title = show.getString("title");
+        int choice = choose(title, List.of("Automatic downloads", "Unsubscribe"));
+        if (connection != podcasts) return;
+        switch (choice) {
+            case 0 -> pass(title, show.getString("url"), false);
+            case 1 -> unsubscribe(show);
+            default -> {}
+        }
+    }
+
+    private void unsubscribe(JSONObject show) {
+        PodcastState connection = podcasts;
+        if (connection == null || show == null) { say("Choose a show first"); return; }
+        String selected = show.getString("id");
+        String title = show.getString("title");
+        int choice = JOptionPane.showOptionDialog(frame,
+            "This removes the show from your subscriptions and stops automatic archiving for your account. "
+                + "Listening history, saved episodes on this device and the shared archive are kept.",
+            "Unsubscribe from " + title + "?", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE,
+            null, new String[]{"Cancel", "Unsubscribe"}, "Cancel");
+        if (choice != 1) return;
+        async(() -> { connection.unsubscribe(selected); return null; },
+            ignored -> { if (connection == podcasts) { loadFeeds(); say("Unsubscribed"); } });
     }
 
     private void pass(String title, String url, boolean newFeed) {
@@ -1188,14 +1219,7 @@ final class DesktopApp {
             }
             case 5 -> async(() -> { PodcastState connection = podcasts; if (connection != null) connection.sync(); return null; },
                 ignored -> { loadEpisodes(); say("Podcast sync attempted"); });
-            case 6 -> {
-                String selected = feed;
-                if (selected == null) { say("Choose a show first"); return; }
-                PodcastState connection = podcasts;
-                if (!confirm("Unsubscribe from this show?", "Your listening history and the shared archive are kept.")) return;
-                async(() -> connection.api.request("/api/feeds/" + UrlEncoding.encode(selected) + "/unsubscribe", new JSONObject()),
-                    ignored -> { if (connection == podcasts) { loadFeeds(); say("Unsubscribed"); } });
-            }
+            case 6 -> unsubscribe(selectedShow());
             default -> {}
         }
     }

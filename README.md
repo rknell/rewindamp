@@ -53,7 +53,7 @@ password. Podcast discovery uses the Rewindamp server and requires no Apple acco
 Podcast controls rewind 15 seconds or advance 30 seconds; playback speed, resume position,
 played/dismissed/reset actions and app-private phone downloads are separate from music.
 The clean Android application ID is `dev.rewindamp`. It installs separately from Jellyamp;
-old Jellyamp app data is not automatically migrated. Current source version is **0.4.27**.
+old Jellyamp app data is not automatically migrated. Current source version is **0.4.28**.
 Music and podcast decks share a horizontal metal destination wheel for Music / Podcasts /
 Queue, including their connection screens. Dragging highlights each newly selected
 destination in green and gives a haptic tick at every detent, like the vertical letter
@@ -65,8 +65,11 @@ The podcast header has a Settings cog. The single transport row is Previous epis
 scroll without being reset on every clock tick. Tap the green time display to toggle between
 elapsed and remaining time, just like music; the podcast choice is remembered across app
 restarts. Unknown durations show `--:--` in remaining mode. A remaining-time label and tappable Up Next
-strip show where you are and what follows. The pencil beside a selected show edits its
-automatic download rule; it is hidden for All Shows. Empty lists offer **View all podcasts**
+strip show where you are and what follows. Select a show and open **⋮** on Android or
+**Manage subscription** on Linux to change its automatic downloads or unsubscribe.
+Unsubscribing removes the show from your subscriptions and stops automatic archiving for
+your account. Listening history, device downloads and shared archive files are kept.
+Empty lists offer **View all podcasts**
 to browse older episodes outside the download pass.
 
 Choose **Oldest first** or **Newest first** for each show (and separately for All Shows).

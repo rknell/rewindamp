@@ -78,7 +78,7 @@ public class PodcastIntegrationTest {
         PodcastSession.clear(context);
     }
 
-    @Test public void searchesCatalogueAndSubscribesWithFuturePass()throws Exception{
+    @Test public void searchesCatalogueSubscribesWithFuturePassAndUnsubscribes()throws Exception{
         var instrumentation=InstrumentationRegistry.getInstrumentation();Context context=instrumentation.getTargetContext();
         PodcastApi api=new PodcastApi("http://10.0.2.2:18097","isolated-podcast-fixture-token-00000001");PodcastSession.save(context,api);
         PodcastDiscoveryActivity activity=(PodcastDiscoveryActivity)instrumentation.startActivitySync(new Intent(context,PodcastDiscoveryActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -93,12 +93,61 @@ public class PodcastIntegrationTest {
         instrumentation.runOnMainSync(()->described(activity.getWindow().getDecorView(),"Subscribe to Synthetic Discovery Show").performClick());
         // Selecting a result alone must not subscribe or acquire anything.
         assertEquals(1,api.request("/api/feeds",null).getJSONArray("items").length());
-        waitFor(()->{var root=instrumentation.getUiAutomation().getRootInActiveWindow();if(root==null)return false;
-            for(var node:root.findAccessibilityNodeInfosByText("Subscribe"))if(node.getText()!=null&&node.getText().toString().equalsIgnoreCase("Subscribe")&&node.isClickable())return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);return false;});
+        waitFor(() -> clickDialogText(instrumentation.getUiAutomation(), "Subscribe"));
         waitFor(()->api.request("/api/feeds",null).getJSONArray("items").length()==2);
         var feeds=api.request("/api/feeds",null).getJSONArray("items");JSONObject added=null;for(int i=0;i<feeds.length();i++)if(feeds.getJSONObject(i).getString("title").equals("Synthetic Discovery Show"))added=feeds.getJSONObject(i);
         assertNotNull(added);assertEquals("future",added.getString("mode"));assertTrue(added.isNull("baseline"));
         assertTrue(api.request("/api/podcasts/search?term=synthetic",null).getJSONArray("items").getJSONObject(0).getBoolean("subscribed"));
+        PodcastActivity library = (PodcastActivity) instrumentation.startActivitySync(
+            new Intent(context, PodcastActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            android.widget.Spinner[] shows = {null};
+            waitFor(() -> {
+                boolean[] ready = {false};
+                instrumentation.runOnMainSync(() -> {
+                    shows[0] = (android.widget.Spinner) described(library.getWindow().getDecorView(), "Podcast show");
+                    ready[0] = shows[0] != null && shows[0].getCount() == 3;
+                });
+                return ready[0];
+            });
+            instrumentation.runOnMainSync(() -> shows[0].setSelection(1));
+            waitFor(() -> {
+                boolean[] selected = {false};
+                instrumentation.runOnMainSync(() -> {
+                    var button = described(library.getWindow().getDecorView(), "Manage subscription");
+                    selected[0] = button.isShown() && "Synthetic Discovery Show".equals(shows[0].getSelectedItem());
+                    if (selected[0]) button.performClick();
+                });
+                return selected[0];
+            });
+            var automation = instrumentation.getUiAutomation();
+            waitFor(() -> clickDialogText(automation, "Unsubscribe"));
+            waitFor(() -> clickDialogText(automation, "Cancel"));
+            assertEquals(2, api.request("/api/feeds", null).getJSONArray("items").length());
+            instrumentation.runOnMainSync(() ->
+                described(library.getWindow().getDecorView(), "Manage subscription").performClick());
+            waitFor(() -> clickDialogText(automation, "Unsubscribe"));
+            waitFor(() -> clickDialogText(automation, "Unsubscribe"));
+            waitFor(() -> {
+                boolean[] reset = {false};
+                instrumentation.runOnMainSync(() -> reset[0] = shows[0].getCount() == 2
+                    && shows[0].getSelectedItemPosition() == 0);
+                return reset[0];
+            });
+            assertFalse(api.request("/api/podcasts/search?term=synthetic", null)
+                .getJSONArray("items").getJSONObject(0).getBoolean("subscribed"));
+        } finally {
+            instrumentation.runOnMainSync(library::finish);
+        }
+    }
+    private boolean clickDialogText(android.app.UiAutomation automation, String text) {
+        var root = automation.getRootInActiveWindow();
+        if (root == null) return false;
+        for (var node : root.findAccessibilityNodeInfosByText(text)) {
+            if (node.getText() != null && text.equalsIgnoreCase(node.getText().toString()) && node.isClickable()
+                && node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        }
+        return false;
     }
     @Test public void podcastsStreamSeekDownloadAndKeepPlayedHistory()throws Exception{
         var instrumentation=InstrumentationRegistry.getInstrumentation();Context context=instrumentation.getTargetContext();
