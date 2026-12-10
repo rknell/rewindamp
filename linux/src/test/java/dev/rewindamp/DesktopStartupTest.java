@@ -121,6 +121,8 @@ public final class DesktopStartupTest {
             check(app, true);
             SwingUtilities.invokeAndWait(() -> {
                 assert get(app, "libraryIncomplete", Boolean.class);
+                assert get(app, "libraryProgressPanel", JPanel.class).isShowing();
+                assert get(app, "libraryDownload", JLabel.class).getText().contains("Downloading remaining library");
                 assert get(app, "musicDeck", DesktopPlayer.Deck.class).store.cachedTracks("catalog:Tracks::") == null
                     : "Partial results must never replace the complete cache";
             });
@@ -128,6 +130,7 @@ public final class DesktopStartupTest {
             waitFor(() -> rowCount(app) == 225 && !get(app, "libraryIncomplete", Boolean.class));
             SwingUtilities.invokeAndWait(() -> {
                 assert get(app, "musicDeck", DesktopPlayer.Deck.class).store.cachedTracks("catalog:Tracks::").size() == 225;
+                assert !get(app, "libraryProgressPanel", JPanel.class).isShowing();
             });
         } finally { allowRemaining.countDown(); server.stop(0); }
     }

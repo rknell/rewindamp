@@ -92,7 +92,10 @@ final class MixarrMusicApi extends JellyfinApi {
     }
 
     private List<Track> list(String path, String type) throws Exception {
-        JSONArray entries=request("GET",MUSIC+path,null).getJSONArray("items");
+        return parseList(request("GET",MUSIC+path,null).getJSONArray("items"),type);
+    }
+
+    private List<Track> parseList(JSONArray entries,String type) {
         List<Track> result=new ArrayList<>();
         for(int i=0;i<entries.length();i++){
             JSONObject item=entries.getJSONObject(i);
@@ -118,25 +121,57 @@ final class MixarrMusicApi extends JellyfinApi {
             (parent==null?"":"&album="+UrlEncoding.encode(parent)),"Audio");
     }
 
+    private record Page(List<Track> rows,int consumed,boolean complete) {}
+
+    private Page page(String section,String search,String parent,String parentType,int offset,int limit) throws Exception {
+        if(parent!=null&&parentType.equals("Playlist")||parent==null&&List.of("Albums","Playlists").contains(section))
+            return new Page(browse(section,search,parent,parentType,offset),0,true);
+        String view=List.of("Artists","Favourites","History").contains(section)?section.toLowerCase(Locale.ROOT):"tracks";
+        JSONObject response=request("GET",MUSIC+"/tracks?offset="+offset+"&limit="+limit+"&view="+view+"&q="+UrlEncoding.encode(search)
+            +(parent==null?"":"&album="+UrlEncoding.encode(parent)),null);
+        JSONArray entries=response.getJSONArray("items");
+        int total=response.optInt("total",-1);
+        // Advance by the server's raw rows so server-side caps and filtered non-audio rows cannot truncate the library.
+        return new Page(parseList(entries,"Audio"),entries.length(),entries.isEmpty()||total>=0&&offset+entries.length()>=total);
+    }
+
     @Override List<Track> browseAll(String section,String search,String parent,String parentType) throws Exception {
-        return browseAll(section,search,parent,parentType,null);
+        return fetchAll(section,search,parent,parentType,10_000,null);
     }
 
     @Override List<Track> browseAll(String section,String search,String parent,String parentType,
             java.util.function.Consumer<List<Track>> progress) throws Exception {
+        return fetchAll(section,search,parent,parentType,10_000,progress);
+    }
+
+    @Override List<Track> browseAll(String section,String search,String parent,String parentType,int pageSize,
+            java.util.function.Consumer<List<Track>> progress,
+            java.util.function.Consumer<LibraryTransfer> transfer) throws Exception {
+        if(pageSize<1||pageSize>10_000)throw new IllegalArgumentException("Invalid library page size");
+        return observeTransfer(() -> fetchAll(section,search,parent,parentType,pageSize,progress),transfer);
+    }
+
+    private List<Track> fetchAll(String section,String search,String parent,String parentType,int pageSize,
+            java.util.function.Consumer<List<Track>> progress) throws Exception {
         List<Track> result=new ArrayList<>();
         long publishedAt=0;
-        for(int offset=0;;offset+=100){
+        int publishedSize=0;
+        for(int offset=0;;){
             if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("Search superseded");
-            List<Track> next=browse(section,search,parent,parentType,offset);
+            Page page=page(section,search,parent,parentType,offset,pageSize);
             if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("Search superseded");
-            result.addAll(next);
+            result.addAll(page.rows);
             long now=System.nanoTime();
-            if(progress!=null&&!next.isEmpty()&&(offset==0||next.size()<100||now-publishedAt>=250_000_000L)){
+            if(progress!=null&&!page.rows.isEmpty()&&(offset==0||page.complete||now-publishedAt>=250_000_000L)){
                 progress.accept(List.copyOf(result));
                 publishedAt=now;
+                publishedSize=result.size();
             }
-            if(next.size()<100)return result;
+            if(page.complete){
+                if(progress!=null&&publishedSize!=result.size())progress.accept(List.copyOf(result));
+                return result;
+            }
+            offset+=page.consumed;
         }
     }
 

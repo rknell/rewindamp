@@ -93,6 +93,9 @@ final class DesktopApp {
     private Future<?> libraryTask, podcastTask;
     private long libraryGeneration, podcastGeneration;
     private boolean libraryIncomplete;
+    private final JLabel libraryDownload = lcd("", 12);
+    private final JProgressBar libraryProgress = new JProgressBar(0, 100);
+    private final JPanel libraryProgressPanel = column(libraryDownload, libraryProgress);
     private DesktopPlayer.Deck displayedQueue;
     private int lastDownloadCount = -1;
     private final java.util.Set<String> artworkPending = new HashSet<>();
@@ -309,8 +312,10 @@ final class DesktopApp {
             (from, to) -> movePlaylist(music.model.get(from), to - from));
         music.menu(this::musicMenu);
         JPanel panel = new JPanel(new BorderLayout());
+        libraryProgressPanel.setVisible(false);
+        libraryProgress.getAccessibleContext().setAccessibleName("Library download progress");
         panel.add(column(row(musicConnection, button("Demo", this::demo), button("Refresh", () -> loadMusic(music.anchor())), online, mixarr.summary()),
-            row(back, section, lcd("Search", 12), search, select, metal("⋮", "Music actions", () -> musicMenu(null)))), BorderLayout.NORTH);
+            row(back, section, lcd("Search", 12), search, select, metal("⋮", "Music actions", () -> musicMenu(null))), libraryProgressPanel), BorderLayout.NORTH);
         JPanel browser = new JPanel(new BorderLayout(3, 0));
         browser.add(music.scroll);
         browser.add(letters, BorderLayout.EAST);
@@ -624,6 +629,7 @@ final class DesktopApp {
     private void loadMusic(Anchor anchor) {
         long generation = ++libraryGeneration;
         libraryIncomplete = false;
+        libraryProgressPanel.setVisible(false);
         if (libraryTask != null) libraryTask.cancel(true);
         back.setEnabled(!trail.isEmpty());
         back.setToolTipText(parent == null ? "Return to the previous view" : parent.name);
@@ -655,26 +661,37 @@ final class DesktopApp {
         List<Track> cache = deck.store.cachedTracks(key);
         showMusic(cache == null ? List.of() : prepared(deck, view, query, root, cache), anchor);
         libraryIncomplete = cache == null;
-        say(cache == null ? "Loading music…" : "Refreshing music · showing saved library…");
+        libraryDownload.setText(cache == null ? "Initial download… please wait" : "Refreshing library…");
+        libraryProgress.setIndeterminate(true);
+        libraryProgressPanel.setVisible(true);
+        say(libraryDownload.getText());
         libraryTask = async(() -> {
-            List<Track> rows = api.browseAll(view, query, root == null ? null : root.id, root == null ? "" : root.type, partial -> {
+            List<Track> rows = api.browseAll(view, query, root == null ? null : root.id, root == null ? "" : root.type, cache == null ? 10_000 : 1_000, partial -> {
                 List<Track> available = cache == null ? prepared(deck, view, query, root, partial) : List.of();
                 SwingUtilities.invokeLater(() -> {
                     if (generation != libraryGeneration) return;
                     if (cache == null) showMusic(available, music.anchor());
                     if (tabs.getSelectedIndex() == 0) say("Loading music · " + partial.size() + " items received…");
                 });
-            });
+            }, transfer -> SwingUtilities.invokeLater(() -> {
+                if (generation != libraryGeneration) return;
+                libraryDownload.setText(transfer.caption(cache == null));
+                libraryProgress.setIndeterminate(transfer.percent() < 0);
+                if (transfer.percent() >= 0) libraryProgress.setValue(transfer.percent());
+                if (tabs.getSelectedIndex() == 0) say(libraryDownload.getText());
+            }));
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
             deck.store.tracks(key, rows);
             return prepared(deck, view, query, root, rows);
         }, rows -> {
             if (generation != libraryGeneration) return;
             libraryIncomplete = false;
+            libraryProgressPanel.setVisible(false);
             Anchor current = music.anchor();
             showMusic(rows, current == null ? anchor : current);
         }, error -> {
             if (generation != libraryGeneration) return;
+            libraryProgressPanel.setVisible(false);
             say(cache == null ? error + (music.model.isEmpty() ? "" : " · Some tracks loaded; Refresh to retry.")
                 : "Offline · showing the saved music library.");
         });

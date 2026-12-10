@@ -5,7 +5,7 @@ Both clients compile the Java source in `shared/src/main/java/dev/rewindamp`. It
 | Behavior | Android | Linux |
 | --- | --- | --- |
 | Mixarr music | Menu views, complete track and artist search, artwork, account cache, playlist edits, downloads, favourites and history | Same server calls and scope. Desktop controls support wheel/keyboard jumps, selection and queue and playlist reordering. |
-| Library loading | Mixarr rows appear as batches arrive, with progress; complete saved libraries remain visible during refresh. | Same incremental loading and complete-cache behavior. Whole-view actions wait for a complete collection on both clients. |
+| Library loading | Initial Mixarr loads request 10,000 rows; cached refreshes request 1,000. Rows appear as responses arrive, with actual byte progress; saved complete libraries remain visible during refresh. | Same incremental loading and complete-cache behavior. Whole-view actions wait for a complete collection on both clients. |
 | Music playback | Queue append, undo, persistence, shuffle and repeat, three transition modes and ten-band EQ | Same workflows with the native desktop audio backend. Reopening restores the queue paused. |
 | Podcasts | Shared Mixarr sign-in, subscriptions, discovery and unsubscribe, account-scoped offline state, show orders and filters, queue snapshots, progress sync, sleep and offline copies | Same server and journal. Linux uses NetworkManager's metering state and exposes the same skip intervals through desktop media controls. |
 | Startup | Existing Android connection screens. | A signed-out launch shows the Mixarr sign-in form before player controls; saved sessions and explicit Demo open the player. |

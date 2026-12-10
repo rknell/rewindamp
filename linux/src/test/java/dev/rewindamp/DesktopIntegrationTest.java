@@ -34,6 +34,7 @@ public final class DesktopIntegrationTest {
             testPodcastSignInErrors();
             testMixarrSignInErrors();
             testMusicProgress();
+            testLargeLibraryTransfer();
             testFixture(temp);
             testAudio(temp);
             if (List.of(args).contains("--mixarr-fixture")) testUnifiedMixarr(temp);
@@ -68,6 +69,55 @@ public final class DesktopIntegrationTest {
         assert new PodcastState(podcasts,podcastStore).feeds().length()==1;
     }
 
+    private static void testLargeLibraryTransfer() throws Exception {
+        AtomicInteger requests=new AtomicInteger(),requestedLimit=new AtomicInteger();
+        List<Integer> responseSizes=new java.util.ArrayList<>();
+        HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        server.createContext("/api/v1/music/tracks",exchange -> {
+            String query=exchange.getRequestURI().getQuery();
+            int offset=Integer.parseInt(query.split("offset=")[1].split("&")[0]);
+            int limit=Integer.parseInt(query.split("limit=")[1].split("&")[0]);
+            requestedLimit.set(limit);requests.incrementAndGet();
+            boolean unknown=query.contains("q=unknown");
+            int total=unknown?1:10_001;
+            JSONArray items=new JSONArray();
+            for(int i=offset;i<Math.min(offset+limit,total);i++)
+                items.put(new JSONObject().put("id",i+1).put("title","Synthetic track "+i).put("artist","Fixture"));
+            byte[] body=new JSONObject().put("items",items).put("total",total).toString().getBytes(StandardCharsets.UTF_8);
+            responseSizes.add(body.length);
+            exchange.sendResponseHeaders(200,unknown?0:body.length);
+            try(var output=exchange.getResponseBody()){
+                for(int start=0;start<body.length;start+=8192){
+                    output.write(body,start,Math.min(8192,body.length-start));output.flush();
+                    if(!unknown)try{Thread.sleep(3);}catch(InterruptedException error){Thread.currentThread().interrupt();}
+                }
+            }
+        });
+        server.start();
+        try {
+            JellyfinApi api=MixarrMusicApi.restore(new JSONObject().put("mixarr",true)
+                .put("server","http://127.0.0.1:"+server.getAddress().getPort()).put("token","synthetic-token").put("user","1"),"Linux");
+            List<LibraryTransfer> updates=new java.util.ArrayList<>();
+            List<Track> tracks=api.browseAll("Tracks","",null,"",10_000,rows->{},updates::add);
+            assert tracks.size()==10_001&&requests.get()==2&&requestedLimit.get()==10_000
+                : "A 10,001-track library should need two large requests, not 101 small ones";
+            assert updates.stream().anyMatch(value->value.receivedBytes()>0&&value.percent()>0&&value.percent()<100)
+                : "Show transfer progress before the response finishes";
+            LibraryTransfer first=updates.stream().filter(value->value.batch()==1&&value.percent()==100).reduce((a,b)->b).orElseThrow();
+            assert first.receivedBytes()==responseSizes.get(0)&&first.totalBytes()==responseSizes.get(0);
+            assert first.caption(true).startsWith("Initial download… please wait");
+            assert first.caption(true).contains(" / ");
+            updates.clear();
+            api.browseAll("Tracks","unknown",null,"",1_000,rows->{},updates::add);
+            assert requestedLimit.get()==1_000;
+            assert updates.stream().allMatch(value->value.percent()==-1);
+            assert updates.get(updates.size()-1).receivedBytes()==responseSizes.get(responseSizes.size()-1);
+            assert updates.get(updates.size()-1).caption(true).endsWith(" received");
+            // A request outside browsing must not reuse the previous download observer.
+            int count=updates.size();api.browse("Tracks","unknown",null,"",0);assert updates.size()==count;
+        } finally {server.stop(0);}
+    }
+
     private static void testMusicProgress() throws Exception {
         AtomicInteger published = new AtomicInteger(), requests = new AtomicInteger();
         var early = new java.util.concurrent.atomic.AtomicBoolean();
@@ -77,6 +127,7 @@ public final class DesktopIntegrationTest {
             requests.incrementAndGet();
             String query = exchange.getRequestURI().getQuery();
             int offset = Integer.parseInt(query.split("offset=")[1].split("&")[0]);
+            assert query.contains("limit=10000") : "Initial browsing must request 10,000 rows";
             if (offset == 100) early.set(published.get() == 100);
             if (offset > 0 && fail.get()) {
                 exchange.sendResponseHeaders(503, -1);

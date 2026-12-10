@@ -14,6 +14,19 @@ import java.util.UUID;
 class JellyfinApi {
     final String server, token, userId, deviceId;
     private final String device;
+    private final ThreadLocal<TransferObserver> libraryTransfer = new ThreadLocal<>();
+    private static final class TransferObserver {
+        final java.util.function.Consumer<LibraryTransfer> listener;
+        int batch;
+        TransferObserver(java.util.function.Consumer<LibraryTransfer> listener) { this.listener = listener; }
+    }
+    protected <T> T observeTransfer(java.util.concurrent.Callable<T> work,
+            java.util.function.Consumer<LibraryTransfer> listener) throws Exception {
+        TransferObserver previous = libraryTransfer.get();
+        if (listener != null) libraryTransfer.set(new TransferObserver(listener));
+        try { return work.call(); }
+        finally { if (previous == null) libraryTransfer.remove(); else libraryTransfer.set(previous); }
+    }
     private final java.util.LinkedHashMap<String,TrackSearch> searches=new java.util.LinkedHashMap<>(4,.75f,true);
     JellyfinApi(String server, String token, String userId, String deviceId) {
         this(server, token, userId, deviceId, "Android");
@@ -57,6 +70,9 @@ class JellyfinApi {
             } else if (method.equals("POST")) {
                 connection.setDoOutput(true); connection.setFixedLengthStreamingMode(0); connection.getOutputStream().close();
             }
+            TransferObserver observer = libraryTransfer.get();
+            int batch = observer == null ? 0 : ++observer.batch;
+            if (observer != null) observer.listener.accept(new LibraryTransfer(batch, 0, -1));
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
                 if (code == 401) throw new IOException("Sign-in expired or credentials incorrect. Reconnect in Settings.");
@@ -66,7 +82,20 @@ class JellyfinApi {
             if (code == 204) return new JSONObject();
             try (var input = connection.getInputStream()) {
                 var bytes = new java.io.ByteArrayOutputStream(); byte[] buffer = new byte[8192]; int length;
-                while ((length = input.read(buffer)) != -1) bytes.write(buffer, 0, length);
+                long total = connection.getContentLengthLong(), received = 0, reportedAt = System.nanoTime();
+                if (observer != null) observer.listener.accept(new LibraryTransfer(batch, 0, total));
+                while ((length = input.read(buffer)) != -1) {
+                    if (observer != null && Thread.currentThread().isInterrupted())
+                        throw new java.io.InterruptedIOException("Library download superseded");
+                    bytes.write(buffer, 0, length);
+                    received += length;
+                    long now = System.nanoTime();
+                    if (observer != null && now - reportedAt >= 100_000_000L) {
+                        observer.listener.accept(new LibraryTransfer(batch, received, total));
+                        reportedAt = now;
+                    }
+                }
+                if (observer != null) observer.listener.accept(new LibraryTransfer(batch, received, total));
                 String result = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
                 return result.isBlank() ? new JSONObject() : new JSONObject(result);
             }
@@ -158,6 +187,11 @@ class JellyfinApi {
             return parse(request("GET","/Users/"+userId+"/Items?Recursive=true&IncludeItemTypes=Audio&Fields=Artists,Album,RunTimeTicks&EnableUserData=true&Limit=100&StartIndex="+start+"&SearchTerm="+UrlEncoding.encode(search)+extra,null));
         }
         return items(parent!=null?"Audio":switch(section){case "Albums"->"MusicAlbum";case "Playlists"->"Playlist";default->"Audio";},search,parent,start);
+    }
+    List<Track> browseAll(String section,String search,String parent,String parentType,int pageSize,
+            java.util.function.Consumer<List<Track>> progress,
+            java.util.function.Consumer<LibraryTransfer> transfer) throws Exception {
+        return observeTransfer(() -> browseAll(section,search,parent,parentType,progress), transfer);
     }
     /** Publish available rows while a complete collection is fetched in the background. */
     List<Track> browseAll(String section,String search,String parent,String parentType,

@@ -60,7 +60,8 @@ public final class MainActivity extends Activity {
     private BaseAdapter resultAdapter;
     private final List<Integer> visibleRows=new ArrayList<>();
     private boolean loadingPage=false,pageFailed=false,hasAudioRows=false,partialLibrary=false;
-    private TextView title,artist,status,count,audioInfo;
+    private TextView title,artist,status,count,audioInfo,libraryDownload;
+    private ProgressBar libraryProgress;
     private Retro.Digits clock;
     private Retro.Spectrum spectrum;
     private Button play,previous,next,shuffle,repeat,sectionButton,undoButton,eqButton;
@@ -181,6 +182,11 @@ public final class MainActivity extends Activity {
         }
         search=field("Search music",false);search.setText(query);count=text("",10,Retro.MUTED);
         tools=row();tools.setVisibility(View.GONE);browser.addView(tools,new LinearLayout.LayoutParams(-1,-2));
+        libraryDownload=text("",11,Retro.MUTED);libraryDownload.setMaxLines(2);libraryDownload.setVisibility(View.GONE);
+        browser.addView(libraryDownload,new LinearLayout.LayoutParams(-1,-2));
+        libraryProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);libraryProgress.setMax(100);
+        libraryProgress.setContentDescription("Library download progress");libraryProgress.setVisibility(View.GONE);
+        browser.addView(libraryProgress,new LinearLayout.LayoutParams(-1,dp(8)));
         buildResults();browser.addView(resultsHost,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout footer=row();status=text(demo?"DEMO · SAMPLE LIBRARY":"READY · TAP TRACKS TO QUEUE",10,Retro.MUTED);status.setMaxLines(2);footer.addView(status,new LinearLayout.LayoutParams(0,dp(42),1));undoButton=button("UNDO",this::doUndo);footer.addView(undoButton,new LinearLayout.LayoutParams(dp(54),dp(42)));libraryHost.addView(footer);root.addView(new AcquisitionStatusView(this));addDestinationWheel();updatePlayer();
     }
@@ -311,6 +317,8 @@ public final class MainActivity extends Activity {
     String libraryStatus(){return (queue()?"QUEUE":parent!=null?parentName:section).toUpperCase(Locale.ROOT)+" · "+shown.size()+" ITEMS";}
     void load(boolean refresh){
         if(browseTask!=null)browseTask.cancel(true);
+        if(libraryProgress!=null)libraryProgress.setVisibility(View.GONE);
+        if(libraryDownload!=null)libraryDownload.setVisibility(View.GONE);
         boolean previousPartial=partialLibrary;
         partialLibrary=false;
         loadingPage=false;pageFailed=false;morePages=false;
@@ -327,19 +335,27 @@ public final class MainActivity extends Activity {
         if(!keep){shown.clear();if(saved)shown.addAll(cached);sortLibrary();}
         displayedKey=cacheKey;loadingPage=!saved&&!keep;render(false);
         if(refresh)say("Refreshing library…");else if(!sameView||loadingPage)say(loadingPage?"Loading collection…":libraryStatus());
+        libraryDownload.setText(!saved&&!keep?"Initial download… please wait":"Refreshing library…");
+        libraryDownload.setVisibility(View.VISIBLE);libraryProgress.setIndeterminate(true);libraryProgress.setVisibility(View.VISIBLE);
         JellyfinApi requestedApi=api;LibraryStore requestedStore=store;boolean silent=(saved||keep)&&!refresh;long expectedStatus=statusRevision;
         browseTask=(searchScreen?searchIo:io).submit(()->{try{
-            List<Track> tracks=requestedApi.browseAll(requestedSection,requestedQuery,requestedParent,requestedType,partial -> {
+            List<Track> tracks=requestedApi.browseAll(requestedSection,requestedQuery,requestedParent,requestedType,saved||keep?1_000:10_000,partial -> {
                 handler.post(() -> {
                     if(destroyed||request!=generation)return;
                     if(!saved&&!keep){partialLibrary=true;applyRefreshedTracks(partial,true);render(false);}
                     if(statusRevision==expectedStatus&&status!=null)status.setText("Loading collection · "+partial.size()+" items received…");
                 });
-            });if(Thread.currentThread().isInterrupted())return;
+            },transfer -> handler.post(() -> {
+                if(destroyed||request!=generation)return;
+                libraryDownload.setText(transfer.caption(!saved&&!keep));
+                libraryProgress.setIndeterminate(transfer.percent()<0);
+                if(transfer.percent()>=0)libraryProgress.setProgress(transfer.percent());
+                if(statusRevision==expectedStatus&&status!=null)status.setText(libraryDownload.getText());
+            }));if(Thread.currentThread().isInterrupted())return;
             requestedStore.tracks(cacheKey,tracks);if(catalog)requestedStore.tracks("music-catalog-v1",tracks);if(requestedSection.equals("Favourites")&&requestedParent==null&&requestedQuery.isBlank())requestedStore.tracks("favourites-local",tracks);
-            handler.post(()->{if(destroyed||request!=generation)return;applyRefreshedTracks(tracks,saved||keep||partialLibrary);partialLibrary=false;loadingPage=false;render(false);if(statusRevision==expectedStatus)say(libraryStatus()+(refresh?" · refreshed":""));});
+            handler.post(()->{if(destroyed||request!=generation)return;libraryDownload.setVisibility(View.GONE);libraryProgress.setVisibility(View.GONE);applyRefreshedTracks(tracks,saved||keep||partialLibrary);partialLibrary=false;loadingPage=false;render(false);if(statusRevision==expectedStatus)say(libraryStatus()+(refresh?" · refreshed":""));});
         }catch(Exception ex){if(Thread.currentThread().isInterrupted())return;
-            handler.post(()->{if(destroyed||request!=generation)return;loadingPage=false;pageFailed=!saved&&!keep;render(false);if(statusRevision==expectedStatus){if(refresh)say("Refresh failed · saved library retained");else if(!silent)say(message(ex)+(partialLibrary?" · Some tracks loaded; refresh to retry.":""));}});
+            handler.post(()->{if(destroyed||request!=generation)return;libraryDownload.setVisibility(View.GONE);libraryProgress.setVisibility(View.GONE);loadingPage=false;pageFailed=!saved&&!keep;render(false);if(statusRevision==expectedStatus){if(refresh)say("Refresh failed · saved library retained");else if(!silent)say(message(ex)+(partialLibrary?" · Some tracks loaded; refresh to retry.":""));}});
         }});
     }
     void applyRefreshedTracks(List<Track> tracks,boolean keepPosition){
