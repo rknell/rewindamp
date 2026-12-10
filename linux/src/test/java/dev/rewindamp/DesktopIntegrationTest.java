@@ -29,6 +29,7 @@ public final class DesktopIntegrationTest {
             testDsp();
             testSkin();
             testShortcutFocus();
+            testSignInForm();
             testChapters();
             testPodcastSignInErrors();
             testMixarrSignInErrors();
@@ -64,6 +65,34 @@ public final class DesktopIntegrationTest {
         }
         DesktopStore podcastStore = new DesktopStore(temp,podcasts.storageServer,podcasts.storageAccount());
         assert new PodcastState(podcasts,podcastStore).feeds().length()==1;
+    }
+
+    private static void testSignInForm() throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var login = new java.util.concurrent.atomic.AtomicReference<DesktopApp.Login>();
+            var demo = new AtomicInteger();
+            var form = new DesktopSignIn("http://127.0.0.1:18101", login::set, demo::incrementAndGet);
+            form.submit.doClick();
+            assert login.get() == null : "Incomplete credentials must not start a request";
+            form.user.setText(" fixture ");
+            form.password.setText("synthetic password");
+            form.busy(true);
+            form.submit.doClick();
+            form.demo.doClick();
+            assert login.get() == null && demo.get() == 0 : "Pending restore/sign-in must block duplicate actions";
+            form.busy(false);
+            form.password.postActionEvent();
+            assert login.get().user().equals("fixture");
+            assert login.get().address().equals("http://127.0.0.1:18101");
+            assert login.get().password().equals("synthetic password");
+            assert form.password.getPassword().length == 0 : "Clear the submitted password from the screen";
+            form.message("Could not reach the server. Check the connection and retry.");
+            form.password.setText("retry password");
+            form.submit.doClick();
+            assert login.get().password().equals("retry password") : "Failed sign-in must allow retry";
+            form.demo.doClick();
+            assert demo.get() == 1;
+        });
     }
 
     private static void testShortcutFocus() throws Exception {

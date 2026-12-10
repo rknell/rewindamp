@@ -18,7 +18,7 @@ Linux Mint those commands are provided by `ffmpeg` and `pulseaudio-utils`. Insta
 if missing. `secret-tool` enables keyring sign-in storage, and Python with PyGObject enables
 MPRIS media keys. Try **Demo** to verify playback with generated audio.
 
-Choose **Sign in to Mixarr** from either deck. **Search online** opens track requests with the same session. With no active Secret Service keyring, connections work for the current run and require a new sign-in after exit. Use a session with a trusted keyring to keep your sign-ins.
+When signed out, the app opens with **Sign in to Mixarr**. Enter your server address, username and password to open the player, or choose **Try Demo**. A saved Mixarr session opens the player automatically. Signing out returns to the sign-in screen. **Search online** opens track requests with the same session. With no active Secret Service keyring, connections work for the current run and require a new sign-in after exit. Use a session with a trusted keyring to keep your sign-ins.
 
 Use **Queue** for either saved queue. Click a track to append it, use **Select multiple** and the **⋮** menu for bulk operations, and drag the right-hand handle to reorder queue entries and playlist tracks. Context menus and Enter work from the keyboard. Turn the letter wheel with the mouse wheel, a drag, or the Up and Down keys. Use **EQ** to show or hide the equalizer panel. Click the display clock to switch between elapsed and remaining time. Minimize the window or use **Settings → Close to system tray** to keep listening. Closing the window normally stops playback.
 
@@ -57,5 +57,13 @@ sink_module=$(pactl load-module module-null-sink sink_name=rewindamp_test)
 PULSE_SINK=rewindamp_test ./scripts/integration-test.sh --linux
 pactl unload-module "$sink_module"
 ```
+
+With a graphical desktop available, check signed-out startup, failed sign-in, Demo, sign-out and saved-session restoration after building the tests:
+
+```sh
+java -ea -cp 'linux/build/tests:linux/build/input/*' dev.rewindamp.DesktopStartupTest
+```
+
+This check uses temporary storage and injected synthetic sessions without accessing the desktop keyring or production services.
 
 See the [parity checklist](../docs/client-parity.md) before changing server contracts, playback behavior or platform adapters.

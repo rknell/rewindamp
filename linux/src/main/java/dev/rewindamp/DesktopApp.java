@@ -39,6 +39,10 @@ final class DesktopApp {
     private final JFrame frame = new JFrame("Mixarr");
     private final java.awt.Image appIcon = new ImageIcon(DesktopApp.class.getResource("/dev.rewindamp.png")).getImage();
     private final ExecutorService io = Executors.newFixedThreadPool(5);
+    private final java.awt.CardLayout screens = new java.awt.CardLayout();
+    private final JPanel screen = new JPanel(screens);
+    private DesktopSignIn signIn;
+    private boolean restoring = true;
     private final JTabbedPane tabs = new JTabbedPane();
     private final Title title = new Title();
     private final JLabel subtitle = lcd(" ", 13), status = lcd(" ", 12), audioSource = lcd("JELLYFIN AUDIO", 12);
@@ -96,6 +100,10 @@ final class DesktopApp {
     };
 
     DesktopApp(Path data) throws Exception {
+        this(data, () -> DesktopSecrets.load("jellyfin"));
+    }
+
+    DesktopApp(Path data, Callable<JSONObject> savedSession) throws Exception {
         this.data = data;
         preferences = new DesktopStore(data, "desktop", "settings");
         player = new DesktopPlayer(preferences, this::playerChanged, this::say);
@@ -147,12 +155,17 @@ final class DesktopApp {
             if (tabs.getSelectedIndex() == 1) redrawEpisodes();
         });
         searchTimer.setRepeats(false);
-        frame.setContentPane(content);
+        signIn = new DesktopSignIn(preferences.read("addresses").optString("mixarr", "https://mixarr.snappyapps.com.au"),
+            this::signIn, this::demo);
+        screen.add(signIn, "sign-in");
+        screen.add(content, "player");
+        frame.setContentPane(screen);
+        updateAccess();
         installShortcuts();
         frame.setVisible(true);
         if (Boolean.getBoolean("rewindamp.demo")) demo();
         playerChanged();
-        restore();
+        restore(savedSession);
         networkTimer.setRepeats(false);
     }
 
@@ -177,6 +190,7 @@ final class DesktopApp {
         root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(stroke, stroke);
         root.getActionMap().put(stroke, new AbstractAction() {
             @Override public void actionPerformed(ActionEvent event) {
+                if (musicDeck == null) return;
                 if (MenuSelectionManager.defaultManager().getSelectedPath().length != 0) return;
                 Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
                 if (!allowsTransportShortcut(key, focus)) return;
@@ -352,11 +366,28 @@ final class DesktopApp {
         return DesktopTheme.panel("MIXARR PLAYLIST", panel);
     }
 
-    private void restore() {
-        async(() -> DesktopSecrets.load("jellyfin"), state -> {
-            if (!state.optBoolean("mixarr") || jellyfin != null || demo || connectingMusic || musicDeck != null) return;
-            try { installMusic(MixarrMusicApi.restore(state,"Linux")); }
-            catch (Exception e) { say("Could not restore Mixarr sign-in."); }
+    private void updateAccess() {
+        if (signIn == null) return;
+        boolean connected = musicDeck != null;
+        screens.show(screen, connected ? "player" : "sign-in");
+        signIn.busy(restoring || connectingMusic);
+        frame.getRootPane().setDefaultButton(connected ? null : signIn.submit);
+    }
+
+    private void restore(Callable<JSONObject> savedSession) {
+        say("Checking saved sign-in…");
+        async(savedSession, state -> {
+            restoring = false;
+            if (state.optBoolean("mixarr") && jellyfin == null && !demo && !connectingMusic && musicDeck == null) {
+                try { installMusic(MixarrMusicApi.restore(state, "Linux")); }
+                catch (Exception e) { say("Could not restore Mixarr sign-in. Please sign in again."); }
+            }
+            if (musicDeck == null && !state.optBoolean("mixarr")) say("Sign in to open your music and podcasts.");
+            updateAccess();
+        }, error -> {
+            restoring = false;
+            say("Could not restore Mixarr sign-in. Please sign in again.");
+            updateAccess();
         });
     }
 
@@ -369,20 +400,27 @@ final class DesktopApp {
             clearPodcasts();
             if (old != null) {
                 connectingMusic = true;
+                updateAccess();
                 async(() -> {
                     boolean cleared = DesktopSecrets.clear("jellyfin");
                     try { old.request("POST", "/Sessions/Logout", null); } catch (Exception ignored) {}
                     return cleared;
                 }, cleared -> {
                     connectingMusic = false;
+                    updateAccess();
                     if (!cleared) say("Could not clear the desktop keyring entry. Remove it in your keyring if still present.");
                 });
             }
             return;
         }
         Login login = login(frame, "Sign in to Mixarr", preferences.read("addresses").optString("mixarr", "https://mixarr.snappyapps.com.au"), true);
-        if (login == null) return;
+        if (login != null) signIn(login);
+    }
+
+    private void signIn(Login login) {
+        if (connectingMusic || restoring || musicDeck != null) return;
         connectingMusic = true;
+        updateAccess();
         say("Connecting to Mixarr…");
         async(() -> {
             MixarrMusicApi api = MixarrMusicApi.signIn(login.address, login.user, login.password);
@@ -392,7 +430,7 @@ final class DesktopApp {
             connectingMusic = false;
             installMusic(result.api);
             keyring(result.saved);
-        }, error -> { connectingMusic = false; say(error); });
+        }, error -> { connectingMusic = false; say(error); updateAccess(); });
     }
 
     private void clearMusic() {
@@ -413,6 +451,7 @@ final class DesktopApp {
         loadMusic(null);
         loadQueue();
         playerChanged();
+        updateAccess();
     }
 
     private void installMusic(JellyfinApi api) {
@@ -431,6 +470,7 @@ final class DesktopApp {
         mixarr.account(api, store);
         if (api instanceof MixarrMusicApi unified) installPodcasts(unified.podcast());
         scheduleNetwork();
+        updateAccess();
     }
 
     private void podcastConnection() {
@@ -519,6 +559,7 @@ final class DesktopApp {
     private void demo() {
         if (musicDeck != null || connectingMusic) return;
         connectingMusic = true;
+        updateAccess();
         DesktopStore store = new DesktopStore(data, "demo", "demo");
         async(() -> {
             List<Track> tracks = List.of(new Track("signal1", "After Hours", "The Test Tones", "Synthetic Signals", "Audio", "", 36_000),
@@ -544,10 +585,11 @@ final class DesktopApp {
             demo = true;
             musicDeck = new DesktopPlayer.Deck(store, track -> new MediaSource("", "", store.directory.toPath().resolve(track.id + ".flac")),
                 null, null, new Downloads(store, id -> { throw new IllegalStateException("Demo is already saved locally"); }));
+            updateAccess();
             musicConnection.setText("Exit demo");
             activateLast(musicDeck, "music");
             loadMusic(null);
-        }, error -> { connectingMusic = false; say(error); });
+        }, error -> { connectingMusic = false; say(error); updateAccess(); });
     }
 
     private record Anchor(String id, int row, int offset) {}
@@ -1690,7 +1732,10 @@ final class DesktopApp {
         System.exit(0);
     }
 
-    private void say(String message) { status.setText(message == null || message.isBlank() ? " " : message); }
+    private void say(String message) {
+        status.setText(message == null || message.isBlank() ? " " : message);
+        if (signIn != null) signIn.message(message);
+    }
     private String prompt(String message, String value) { return (String)JOptionPane.showInputDialog(frame, message, "Mixarr", JOptionPane.PLAIN_MESSAGE, null, null, value); }
     private boolean confirm(String title, String message) { return JOptionPane.showConfirmDialog(frame, message, title, JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION; }
     private int choose(String title, List<String> choices) {
