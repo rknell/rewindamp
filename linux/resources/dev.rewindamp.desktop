@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Rewindamp
-Comment=Jellyfin music and Rewindamp podcasts
+Name=Mixarr
+Comment=Mixarr music and podcasts
 Exec=rewindamp
 Icon=dev.rewindamp
 Terminal=false

@@ -15,6 +15,7 @@ import java.security.MessageDigest;
 final class MixarrApi {
     final String server, user;
     private String cookie, csrf;
+    private String bearer = "";
     MixarrApi(String address,String cookie,String csrf,String user) {
         server=JellyfinApi.normalizeServer(address);
         String host=URI.create(server).getHost();
@@ -22,11 +23,16 @@ final class MixarrApi {
             throw new IllegalArgumentException("Use HTTPS for your Mixarr server.");
         this.cookie=cookie;this.csrf=csrf;this.user=user;
     }
+    static MixarrApi forDevice(MixarrMusicApi device){
+        MixarrApi client=new MixarrApi(device.server,"","",device.userId);
+        client.bearer=device.token;
+        return client;
+    }
     static MixarrApi login(String address,String username,String password)throws Exception {
         MixarrApi api=new MixarrApi(address,"","","");
         JSONObject response=(JSONObject)api.request("/api/v1/login",new JSONObject().put("username",username).put("password",password));
         if(api.cookie.isEmpty())throw new IOException("Mixarr did not return a session.");
-        return new MixarrApi(api.server,api.cookie,response.getString("csrf_token"),response.getJSONObject("user").getString("id"));
+        return new MixarrApi(api.server,api.cookie,response.getString("csrf_token"),response.getJSONObject("user").optString("id"));
     }
     static final class Failure extends IOException {
         final int code;
@@ -55,6 +61,7 @@ final class MixarrApi {
         HttpURLConnection c=(HttpURLConnection)new URL(server+path).openConnection();
         c.setConnectTimeout(15000);c.setReadTimeout(path.startsWith("/api/v1/youtube-imports")&&body!=null?210000:25000);c.setInstanceFollowRedirects(false);
         c.setRequestProperty("Accept","application/json");
+        if(!bearer.isEmpty())c.setRequestProperty("Authorization","Bearer "+bearer);
         if(!cookie.isEmpty())c.setRequestProperty("Cookie","mixarr_session="+cookie);
         if(!csrf.isEmpty())c.setRequestProperty("X-CSRF-Token",csrf);
         try {

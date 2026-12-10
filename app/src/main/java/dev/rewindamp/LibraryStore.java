@@ -8,7 +8,7 @@ import org.json.JSONObject;
 
 final class LibraryStore extends LibraryData {
     LibraryStore(Context context,JellyfinApi api){
-        super(context.getFilesDir(),api.server,api.userId);
+        super(context.getFilesDir(),api.storageServer(),api.storageUser());
         directory.mkdirs();
     }
     synchronized JSONObject read(String key){

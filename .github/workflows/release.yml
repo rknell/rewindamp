@@ -179,7 +179,7 @@ jobs:
               gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$RELEASE_SHA" > /dev/null
             fi
             test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$RELEASE_SHA"
-            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Rewindamp $RELEASE_VERSION" --notes-file "docs/releases/$RELEASE_VERSION.md"
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Mixarr $RELEASE_VERSION" --notes-file "docs/releases/$RELEASE_VERSION.md"
           fi
           gh release upload "$RELEASE_TAG" release-assets/* --clobber
           gh release view "$RELEASE_TAG" --json assets > /tmp/release-assets.json

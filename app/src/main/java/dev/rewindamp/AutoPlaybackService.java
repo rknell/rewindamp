@@ -106,7 +106,7 @@ public final class AutoPlaybackService extends MediaLibraryService {
             boolean forward=event.getKeyCode()==android.view.KeyEvent.KEYCODE_MEDIA_NEXT||event.getKeyCode()==android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD;
             if(!back&&!forward)return false;if(event.getAction()==android.view.KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){if(back)player.seekBack();else player.seekForward();}return true;
         }
-        @Override public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(MediaLibrarySession s,MediaSession.ControllerInfo c,LibraryParams p){return Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder("root","Rewindamp"),p));}
+        @Override public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(MediaLibrarySession s,MediaSession.ControllerInfo c,LibraryParams p){return Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder("root","Mixarr"),p));}
         @Override public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetChildren(MediaLibrarySession s,MediaSession.ControllerInfo c,String id,int page,int size,LibraryParams p){
             if(id.equals("root"))return Futures.immediateFuture(LibraryResult.ofItemList(List.of(CarLibrary.folder("music/root","Music"),CarLibrary.folder("podcast/podcasts","Podcasts")),p));
             boolean podcast=podcastId(id);
@@ -116,7 +116,7 @@ public final class AutoPlaybackService extends MediaLibraryService {
             },main),main);
         }
         @Override public ListenableFuture<LibraryResult<MediaItem>> onGetItem(MediaLibrarySession s,MediaSession.ControllerInfo c,String id){
-            if(id.equals("root"))return Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder("root","Rewindamp"),null));
+            if(id.equals("root"))return Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder("root","Mixarr"),null));
             if(id.equals("music/root"))return Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder(id,"Music"),null));
             if(id.equals("podcast/podcasts"))return Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder(id,"Podcasts"),null));
             boolean podcast=podcastId(id);return Futures.transformAsync(ready,ignored->Futures.transform(browser(podcast).getItem(raw(id)),result->result.value==null?LibraryResult.ofError(result.resultCode):LibraryResult.ofItem(tagged(result.value,podcast),null),main),main);

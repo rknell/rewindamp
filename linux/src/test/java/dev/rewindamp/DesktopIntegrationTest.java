@@ -34,6 +34,7 @@ public final class DesktopIntegrationTest {
             testMixarrSignInErrors();
             testFixture(temp);
             testAudio(temp);
+            if (List.of(args).contains("--mixarr-fixture")) testUnifiedMixarr(temp);
             if (List.of(args).contains("--shared-fixture")) testSharedFixture(temp);
             System.out.println("Linux integration checks passed");
         } finally {
@@ -41,6 +42,28 @@ public final class DesktopIntegrationTest {
                 for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(file);
             }
         }
+    }
+
+    private static void testUnifiedMixarr(Path temp) throws Exception {
+        MixarrMusicApi music = MixarrMusicApi.signIn("http://127.0.0.1:18101", "fixture-admin", "fixture-mixarr-password");
+        PodcastApi podcasts = music.podcast();
+        assert music.token.equals(podcasts.token);
+        JellyfinApi restored = MixarrMusicApi.restore(music.state(), "Linux");
+        assert restored instanceof MixarrMusicApi && music.token.equals(restored.token);
+        Track track = music.browseAll("Tracks", "Fixture Track", null, "").get(0);
+        assert track.artist.equals("Fixture Artist");
+        JSONObject episode = podcasts.request("/api/episodes",null).getJSONArray("items").getJSONObject(0);
+        assert episode.getString("title").equals("Fixture Episode");
+        for (String address : List.of(music.stream(track),podcasts.audio(episode.getString("id")))) {
+            HttpURLConnection connection = (HttpURLConnection) URI.create(address).toURL().openConnection();
+            connection.setRequestProperty("Authorization",music.authorization());
+            connection.setRequestProperty("Range","bytes=20-39");
+            try (var stream=connection.getInputStream()) {
+                assert connection.getResponseCode()==206 && stream.readAllBytes().length==20;
+            } finally { connection.disconnect(); }
+        }
+        DesktopStore podcastStore = new DesktopStore(temp,podcasts.storageServer,podcasts.storageAccount());
+        assert new PodcastState(podcasts,podcastStore).feeds().length()==1;
     }
 
     private static void testShortcutFocus() throws Exception {

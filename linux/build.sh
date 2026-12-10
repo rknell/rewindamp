@@ -39,10 +39,10 @@ case "${1:-}" in
         command -v zsyncmake >/dev/null || { echo 'Install zsync to build AppImage update metadata.' >&2; exit 1; }
         stage=$(mktemp -d "$out/package.XXXXXXXX")
         trap 'rm -rf "$stage"' EXIT
-        jpackage --type app-image --name Rewindamp --app-version "$version" --input "$out/input" --dest "$stage/image" \
+        jpackage --type app-image --name Mixarr --app-version "$version" --input "$out/input" --dest "$stage/image" \
             --icon "$icon" --main-jar rewindamp.jar --main-class dev.rewindamp.DesktopApp --add-modules java.desktop,jdk.httpserver,jdk.crypto.ec
         root="$stage/Rewindamp.AppDir"
-        mv "$stage/image/Rewindamp" "$root"
+        mv "$stage/image/Mixarr" "$root"
         install -m755 linux/resources/AppRun "$root/"
         install -m644 linux/resources/dev.rewindamp.desktop "$icon" "$root/"
         ln -s dev.rewindamp.png "$root/.DirIcon"

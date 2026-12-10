@@ -1,6 +1,6 @@
-# Rewindamp for Linux
+# Mixarr for Linux
 
-Rewindamp is a standalone Linux desktop player. It uses the same Jellyfin, Rewindamp Podcasts and Mixarr clients as Android. The desktop package includes a Java 17 runtime and uses FFmpeg for decoding, PulseAudio or PipeWire for output, the desktop keyring for sessions, and MPRIS for media keys and desktop sound controls.
+Mixarr is a standalone Linux desktop player. It uses the same Mixarr session, music library and podcast archive as Android. The desktop package includes a Java 17 runtime and uses FFmpeg for decoding, PulseAudio or PipeWire for output, the desktop keyring for sessions, and MPRIS for media keys and desktop sound controls.
 
 ## Install
 
@@ -18,7 +18,7 @@ Linux Mint those commands are provided by `ffmpeg` and `pulseaudio-utils`. Insta
 if missing. `secret-tool` enables keyring sign-in storage, and Python with PyGObject enables
 MPRIS media keys. Try **Demo** to verify playback with generated audio.
 
-Connect Jellyfin under **Music** and the separate Rewindamp archive under **Podcasts**. **Search online** opens the Mixarr connection and search. With no active Secret Service keyring, connections work for the current run and require a new sign-in after exit. Use a session with a trusted keyring to keep your sign-ins.
+Choose **Sign in to Mixarr** from either deck. **Search online** opens track requests with the same session. With no active Secret Service keyring, connections work for the current run and require a new sign-in after exit. Use a session with a trusted keyring to keep your sign-ins.
 
 Use **Queue** for either saved queue. Click a track to append it, use **Select multiple** and the **⋮** menu for bulk operations, and drag the right-hand handle to reorder queue entries and playlist tracks. Context menus and Enter work from the keyboard. Turn the letter wheel with the mouse wheel, a drag, or the Up and Down keys. Use **EQ** to show or hide the equalizer panel. Click the display clock to switch between elapsed and remaining time. Minimize the window or use **Settings → Close to system tray** to keep listening. Closing the window normally stops playback.
 

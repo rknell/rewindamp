@@ -47,7 +47,7 @@ final class AcquisitionStatusView extends TextView {
         if(!attached||!hasWindowFocus()||busy)return;
         JellyfinApi jellyfin=SessionStore.load(getContext());if(jellyfin==null){setVisibility(GONE);return;}
         final String scope;try{scope=MixarrApi.scope(jellyfin);}catch(Exception e){return;}
-        MixarrApi api=MixarrSession.load(getContext(),scope);if(api==null){setVisibility(GONE);return;}
+        MixarrApi api=(jellyfin instanceof MixarrMusicApi nativeApi ? nativeApi.acquisition() : MixarrSession.load(getContext(),scope));if(api==null){setVisibility(GONE);return;}
         setVisibility(VISIBLE);setText(summary(MixarrSession.history(getContext(),scope,api)));busy=true;
         io.execute(()->{try{
             JSONArray history=MixarrSession.history(getContext(),scope,api);

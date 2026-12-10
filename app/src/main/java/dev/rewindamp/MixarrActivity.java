@@ -37,6 +37,7 @@ public final class MixarrActivity extends Activity {
     private boolean destroyed,resumed,polling;
     private JSONArray recordings=new JSONArray();
     private final Runnable poll=this::poll;
+    private boolean unified;
     int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
     TextView text(String label,int size,int color){TextView v=new TextView(this);v.setText(label);v.setTextSize(size);v.setTextColor(color);v.setTypeface(Retro.MONO);return v;}
@@ -49,7 +50,8 @@ public final class MixarrActivity extends Activity {
         try{scope=MixarrApi.scope(jellyfin);}catch(Exception e){finish();return;}
         initial=state==null?getIntent().getStringExtra("query"):state.getString("query","");if(initial==null)initial="";
         activityMode=state==null?getIntent().getBooleanExtra("activity",false):state.getBoolean("activity");
-        api=MixarrSession.load(this,scope);
+        unified=jellyfin instanceof MixarrMusicApi;
+        api=unified?((MixarrMusicApi)jellyfin).acquisition():MixarrSession.load(this,scope);
         if(api==null)connect();else{screen();if(!activityMode&&state==null&&!initial.isBlank()&&!YouTubeSelection.isPlaylist(initial))search();}
     }
     void base(String title){
@@ -57,11 +59,11 @@ public final class MixarrActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         root.setOnApplyWindowInsetsListener((v,insets)->{if(android.os.Build.VERSION.SDK_INT>=30){var p=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.ime());root.setPadding(dp(8)+p.left,dp(8)+p.top,dp(8)+p.right,dp(8)+p.bottom);}else root.setPadding(dp(8)+insets.getSystemWindowInsetLeft(),dp(8)+insets.getSystemWindowInsetTop(),dp(8)+insets.getSystemWindowInsetRight(),dp(8)+insets.getSystemWindowInsetBottom());if(android.os.Build.VERSION.SDK_INT>=30){View intro=root.findViewWithTag("search-intro");if(intro!=null)intro.setVisibility(insets.isVisible(android.view.WindowInsets.Type.ime())?View.GONE:View.VISIBLE);}return insets;});
         setContentView(root);root.setFocusableInTouchMode(true);root.requestFocus();root.addView(new Retro.Rail(this,title),new LinearLayout.LayoutParams(-1,dp(24)));
-        LinearLayout navigation=new LinearLayout(this);navigation.addView(Retro.action(this,"‹ Back",this::finish),new LinearLayout.LayoutParams(0,dp(48),1));if(!title.contains("CONNECT"))navigation.addView(Retro.action(this,"Connection",()->{if(query!=null)initial=query.getText().toString();connect();}),new LinearLayout.LayoutParams(-2,dp(48)));root.addView(navigation);
+        LinearLayout navigation=new LinearLayout(this);navigation.addView(Retro.action(this,"‹ Back",this::finish),new LinearLayout.LayoutParams(0,dp(48),1));if(!unified&&!title.contains("CONNECT"))navigation.addView(Retro.action(this,"Connection",()->{if(query!=null)initial=query.getText().toString();connect();}),new LinearLayout.LayoutParams(-2,dp(48)));root.addView(navigation);
     }
     void connect(){
         generation++;handler.removeCallbacks(poll);jobs=null;
-        base("REWINDAMP / CONNECT MIXARR");ScrollView scroll=new ScrollView(this);LinearLayout form=column();scroll.addView(form);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        base("MIXARR / CONNECT MIXARR");ScrollView scroll=new ScrollView(this);LinearLayout form=column();scroll.addView(form);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         form.setPadding(dp(8),0,dp(8),dp(8));form.addView(Retro.heading(this,"Connect Mixarr","Use your Mixarr account to add music to your library."));
         EditText address=field("Mixarr HTTPS address",false),username=field("Mixarr username",false),password=field("Mixarr password",true);address.setText(api==null?"https://mixarr.snappyapps.com.au":api.server);
         for(EditText input:new EditText[]{address,username,password}){LinearLayout.LayoutParams fieldSpace=new LinearLayout.LayoutParams(-1,dp(52));fieldSpace.bottomMargin=dp(12);form.addView(input,fieldSpace);}
@@ -83,7 +85,7 @@ public final class MixarrActivity extends Activity {
         });form.addView(signIn,new LinearLayout.LayoutParams(-1,dp(48)));
     }
     void screen(){
-        generation++;base(activityMode?"REWINDAMP / ACTIVITY":"REWINDAMP / ADD MUSIC");
+        generation++;base(activityMode?"MIXARR / ACTIVITY":"MIXARR / ADD MUSIC");
         query=null;activitySummary=null;recordings=new JSONArray();jobLabels.clear();jobBars.clear();importLabels.clear();
         if(activityMode){
             root.addView(Retro.heading(this,"Library activity","Follow your music requests and imports."));

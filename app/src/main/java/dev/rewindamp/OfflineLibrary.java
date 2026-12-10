@@ -27,13 +27,13 @@ import java.util.Map;
 final class OfflineLibrary {
     private static OfflineLibrary instance;
     final Context context;
-    JellyfinApi api;
+    volatile JellyfinApi api;
     final LibraryStore store;
     final DownloadManager manager;
     final SimpleCache cache;
     private final StandaloneDatabaseProvider database;
     static synchronized OfflineLibrary get(Context context,JellyfinApi api){
-        String scope=LibraryStore.hash(api.server+"\n"+api.userId);
+        String scope=LibraryStore.hash(api.storageServer()+"\n"+api.storageUser());
         if(instance!=null&&!instance.store.scope.equals(scope)){
             // A sign-out stops both services before another account can connect.
             instance.manager.release();instance.cache.release();instance.database.close();DownloadService.clearDownloadManagerHelpers();instance=null;
@@ -52,7 +52,14 @@ final class OfflineLibrary {
         if(!store.read("download-settings").optBoolean("paused"))manager.resumeDownloads();
     }
     DataSource.Factory http(){
-        return ()->new DefaultHttpDataSource.Factory().setUserAgent("Rewindamp/0.2.0").setDefaultRequestProperties(Map.of("Authorization",apiToken)).createDataSource();
+        return ()->new androidx.media3.datasource.ResolvingDataSource(
+            new DefaultHttpDataSource.Factory().setUserAgent("Mixarr").setDefaultRequestProperties(Map.of("Authorization",apiToken)).createDataSource(),
+            spec -> {
+                JellyfinApi current=api;
+                if(current instanceof MixarrMusicApi && spec.key!=null && spec.key.matches("[a-fA-F0-9-]+"))
+                    return spec.withUri(Uri.parse(current.downloadUrl(new Track(spec.key,"","","","Audio","",0))));
+                return spec;
+            });
     }
     DataSource.Factory playbackSource(){return new CacheDataSource.Factory().setCache(cache).setCacheWriteDataSinkFactory(null)
         .setUpstreamDataSourceFactory(new DefaultDataSource.Factory(context,http())).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);}
@@ -69,7 +76,7 @@ final class OfflineLibrary {
             MediaMetadata.Builder meta=new MediaMetadata.Builder().setTitle(track.name).setArtist(track.artist).setAlbumTitle(track.album)
                 .setIsPlayable(true).setIsBrowsable(false).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).setExtras(extras);
             byte[] art=store.artwork(track);if(art.length>0)meta.setArtworkData(art,MediaMetadata.PICTURE_TYPE_FRONT_COVER);
-            return new MediaItem.Builder().setMediaId(track.id).setUri(local?download.request.uri:Uri.parse(api.stream(track)))
+            return new MediaItem.Builder().setMediaId(track.id).setUri(Uri.parse(api.stream(track)))
                 .setCustomCacheKey(local?track.id:null).setMediaMetadata(meta.build()).build();
         }catch(Exception e){throw new IllegalStateException("Could not build music item",e);}
     }

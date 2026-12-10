@@ -32,21 +32,25 @@ final class PodcastLibrary extends PodcastState {
     final DownloadManager manager;
     private final StandaloneDatabaseProvider database;
     static synchronized PodcastLibrary get(Context context,PodcastApi api){
-        String scope=LibraryStore.hash(api.server+"\n"+api.storageAccount());
+        String scope=LibraryStore.hash(api.storageServer+"\n"+api.storageAccount());
         if(instance!=null&&(!instance.store.scope.equals(scope)||!instance.api.token.equals(api.token))){
             instance.manager.release();instance.cache.release();instance.database.close();DownloadService.clearDownloadManagerHelpers();instance=null;
         }
         if(instance==null)instance=new PodcastLibrary(context.getApplicationContext(),api);return instance;
     }
     private PodcastLibrary(Context context,PodcastApi api){
-        super(api,new LibraryStore(context,new JellyfinApi(api.server,"",api.storageAccount(),"")));
+        super(api,new LibraryStore(context,new JellyfinApi(api.storageServer,"",api.storageAccount(),"")));
         this.context=context;database=new StandaloneDatabaseProvider(context);
         cache=new SimpleCache(new File(store.directory,"podcast-audio"),new NoOpCacheEvictor(),database);
         manager=new DownloadManager(context,new androidx.media3.exoplayer.offline.DefaultDownloadIndex(database,"podcast_"+store.scope),
             new androidx.media3.exoplayer.offline.DefaultDownloaderFactory(new CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(http()),java.util.concurrent.Executors.newFixedThreadPool(2)));
         manager.setMaxParallelDownloads(2);applyDownloadRequirements();manager.setMinRetryCount(3);if(store.read("podcast-preferences").optBoolean("downloads_paused"))manager.pauseDownloads();else manager.resumeDownloads();
     }
-    DefaultHttpDataSource.Factory http(){return new DefaultHttpDataSource.Factory().setUserAgent("Rewindamp/0.4").setDefaultRequestProperties(Map.of("Authorization",api.authorization()));}
+    androidx.media3.datasource.DataSource.Factory http(){
+        var source=new DefaultHttpDataSource.Factory().setUserAgent("Mixarr").setDefaultRequestProperties(Map.of("Authorization",api.authorization()));
+        return api.unified ? new androidx.media3.datasource.ResolvingDataSource.Factory(source,
+            spec -> spec.key==null || !spec.key.matches("[a-f0-9]{32}") ? spec : spec.withUri(Uri.parse(api.audio(spec.key)))) : source;
+    }
     androidx.media3.datasource.DataSource.Factory source(){return new CacheDataSource.Factory().setCache(cache).setCacheWriteDataSinkFactory(null).setUpstreamDataSourceFactory(new DefaultDataSource.Factory(context,http())).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);}
     boolean wifiOnly(){return store.read("podcast-preferences").optBoolean("wifi_only",true);}
     int autoDownloads(){return Math.max(0,Math.min(5,store.read("podcast-preferences").optInt("auto_downloads")));}

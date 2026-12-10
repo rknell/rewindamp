@@ -104,7 +104,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleVoiceSearch(intent);handleDestination(intent);}
     private void handleDestination(Intent intent){if(intent==null)return;String destination=intent.getStringExtra("destination");if("queue".equals(destination))showQueue();else if("music".equals(destination))showMusic();intent.removeExtra("destination");}
-    @Override protected void onResume(){super.onResume();rememberDestination();if(destinationWheel!=null)destinationWheel.select(queue()?2:0);}
+    @Override protected void onResume(){super.onResume();if(api instanceof MixarrMusicApi && SessionStore.load(this)==null)signOut();rememberDestination();if(destinationWheel!=null)destinationWheel.select(queue()?2:0);}
     private void rememberDestination(){getSharedPreferences("navigation",0).edit().putString("destination",queue()?"queue":"music").apply();}
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("section",section);state.putString("query",query);state.putString("parent",parent);state.putString("parentType",parentType);state.putString("parentName",parentName);state.putBoolean("searchScreen",searchScreen);
         if(musicPage!=null){state.putBundle("musicPage",saveBrowse(musicPage.state()));state.putBoolean("musicSearch",musicSearch);}state.putInt("queueScroll",queueScroll);state.putInt("queueTop",queueTop);
@@ -133,26 +133,25 @@ public final class MainActivity extends Activity {
     }
     EditText field(String hint,boolean password){EditText e=new EditText(this);e.setTextColor(Retro.GREEN);e.setHintTextColor(Retro.MUTED);e.setTextSize(13);e.setSingleLine(true);e.setTypeface(Retro.MONO);e.setPadding(dp(9),dp(5),dp(9),dp(5));e.setBackground(Retro.bevel(Retro.LCD,true));e.setHint(hint);e.setInputType(password?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);if(password)e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);return e;}
     void loginScreen(){
-        searchScreen=false;previousBrowse=null;previousBrowseRows=null;browseHistory.clear();base();ScrollView scroll=new ScrollView(this);LinearLayout box=column();scroll.addView(box);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));addDestinationWheel();rail(box,"REWINDAMP / CONNECT");gap(box,24);
-        box.addView(text("REWINDAMP",34,Retro.GREEN));box.addView(text("YOUR MUSIC. OLD SCHOOL.",12,Retro.MUTED));gap(box,24);
-        LinearLayout form=column();panel(form);form.setPadding(dp(16),dp(12),dp(16),dp(12));box.addView(form);rail(form,"JELLYFIN SERVER");gap(form,12);
-        EditText server=field("https://jellyfin.example.com",false);server.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);form.addView(server,new LinearLayout.LayoutParams(-1,dp(52)));gap(form,12);
+        searchScreen=false;previousBrowse=null;previousBrowseRows=null;browseHistory.clear();base();ScrollView scroll=new ScrollView(this);LinearLayout box=column();scroll.addView(box);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));addDestinationWheel();rail(box,"MIXARR / CONNECT");gap(box,24);
+        box.addView(text("MIXARR",34,Retro.GREEN));box.addView(text("YOUR MUSIC. OLD SCHOOL.",12,Retro.MUTED));gap(box,24);
+        LinearLayout form=column();panel(form);form.setPadding(dp(16),dp(12),dp(16),dp(12));box.addView(form);rail(form,"MIXARR SERVER");gap(form,12);
+        EditText server=field("https://mixarr.example.com",false);server.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);form.addView(server,new LinearLayout.LayoutParams(-1,dp(52)));gap(form,12);
         EditText user=field("Username",false);form.addView(user,new LinearLayout.LayoutParams(-1,dp(52)));gap(form,12);EditText pass=field("Password",true);form.addView(pass,new LinearLayout.LayoutParams(-1,dp(52)));gap(form,14);
-        TextView error=text("",12,0xFFE9BD67);Button connect=button("CONNECT TO JELLYFIN",()->{});
+        TextView error=text("",12,0xFFE9BD67);Button connect=button("SIGN IN TO MIXARR",()->{});
         connect.setOnClickListener(v->{String address=server.getText().toString(),username=user.getText().toString(),password=pass.getText().toString();if(address.isBlank()||username.isBlank()){error.setText("Enter a server URL and username.");return;}
-            connect.setEnabled(false);error.setText("Connecting…");io.execute(()->{try{JellyfinApi signed=JellyfinApi.login(address,username,password);SessionStore.save(this,signed);handler.post(()->{if(destroyed)return;pass.setText("");api=signed;offline=OfflineLibrary.get(this,api);store=offline.store;demo=false;mainScreen();connectPlayer();load(false);});}catch(Exception ex){handler.post(()->{if(destroyed)return;connect.setEnabled(true);error.setText(message(ex));});}});
+            connect.setEnabled(false);error.setText("Connecting…");io.execute(()->{try{MixarrMusicApi signed=MixarrMusicApi.signIn(address,username,password);SessionStore.save(this,signed);handler.post(()->{if(destroyed)return;pass.setText("");api=signed;offline=OfflineLibrary.get(this,api);store=offline.store;demo=false;mainScreen();connectPlayer();load(false);});}catch(Exception ex){handler.post(()->{if(destroyed)return;connect.setEnabled(true);error.setText(message(ex));});}});
         });
         form.addView(connect,new LinearLayout.LayoutParams(-1,dp(48)));gap(form,10);form.addView(error);gap(box,18);
-        box.addView(button("PODCASTS · CONNECT PODCAST SERVER",()->Retro.openDeck(this,new Intent(this,PodcastActivity.class),false)),new LinearLayout.LayoutParams(-1,dp(48)));gap(box,12);
         box.addView(button("EXPLORE THE DEMO",()->{demo=true;mainScreen();load(false);}),new LinearLayout.LayoutParams(-1,dp(48)));gap(box,18);
-        box.addView(text("Use your own Jellyfin account.\nUse HTTPS outside your trusted home network.\n\nA little 1997, wherever you go.",12,Retro.MUTED));
+        box.addView(text("Use your own Mixarr account.\nUse HTTPS outside your trusted home network.\n\n",12,Retro.MUTED));
     }
     void mainScreen(){
         base();artId="";
         boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout deckHost=root,libraryHost=root;
         if(landscape){LinearLayout split=row();split.setGravity(Gravity.TOP);root.addView(split,new LinearLayout.LayoutParams(-1,0,1));ScrollView left=new ScrollView(this);deckHost=column();left.addView(deckHost);split.addView(left,new LinearLayout.LayoutParams(0,-1,1));libraryHost=column();LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-1,1);right.leftMargin=dp(6);split.addView(libraryHost,right);}
-        LinearLayout deck=column();panel(deck);deckHost.addView(deck);rail(deck,"REWINDAMP");
+        LinearLayout deck=column();panel(deck);deckHost.addView(deck);rail(deck,"MIXARR");
         LinearLayout lcd=row();lcd.setPadding(dp(6),dp(4),dp(6),dp(4));lcd.setBackground(Retro.bevel(Retro.LCD,true));deck.addView(lcd,new LinearLayout.LayoutParams(-1,dp(86)));
         LinearLayout meters=column();clock=new Retro.Digits(this);clock.setFocusable(true);clock.setOnClickListener(v->{remainingTime=!remainingTime;getPreferences(0).edit().putBoolean("remainingTime",remainingTime).apply();updateClock();});meters.addView(clock,new LinearLayout.LayoutParams(-1,dp(42)));spectrum=new Retro.Spectrum(this);meters.addView(spectrum,new LinearLayout.LayoutParams(-1,dp(29)));lcd.addView(meters,new LinearLayout.LayoutParams(dp(122),-1));
         LinearLayout info=column();info.setPadding(dp(8),0,0,0);lcd.addView(info,new LinearLayout.LayoutParams(0,-1,1));title=text("READY WHEN YOU ARE",12,Retro.GREEN);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.MARQUEE);title.setMarqueeRepeatLimit(-1);title.setSelected(true);info.addView(title,new LinearLayout.LayoutParams(-1,dp(24)));
@@ -169,7 +168,7 @@ public final class MainActivity extends Activity {
         weighted(controls,transport("stop",()->{if(player!=null){player.pause();player.seekTo(0);}}),44);next=transport("next",()->{if(player!=null&&player.hasNextMediaItem())player.seekToNextMediaItem();});weighted(controls,next,44);
         weighted(controls,transport("eject",this::chooseSection),44);shuffle=button("SHUF",()->{if(player!=null)player.setShuffleModeEnabled(!player.getShuffleModeEnabled());});controls.addView(shuffle,new LinearLayout.LayoutParams(dp(49),dp(44)));
         repeat=button("REP",()->{if(player!=null)player.setRepeatMode((player.getRepeatMode()+1)%3);});controls.addView(repeat,new LinearLayout.LayoutParams(dp(42),dp(44)));deck.addView(controls);gap(deckHost,5);
-        equalizer=column();panel(equalizer);deckHost.addView(equalizer);rail(equalizer,"REWINDAMP EQUALIZER");buildEqualizer();equalizer.setVisibility(eqExpanded?View.VISIBLE:View.GONE);gap(deckHost,5);
+        equalizer=column();panel(equalizer);deckHost.addView(equalizer);rail(equalizer,"MIXARR EQUALIZER");buildEqualizer();equalizer.setVisibility(eqExpanded?View.VISIBLE:View.GONE);gap(deckHost,5);
         LinearLayout browser=column();panel(browser);libraryHost.addView(browser,new LinearLayout.LayoutParams(-1,0,1));rail(browser,queue()?"QUEUE":"MUSIC LIBRARY");
         LinearLayout navigation=row();browser.addView(navigation);
         browseBack=button("‹ BACK",this::backBrowse);navigation.addView(browseBack,new LinearLayout.LayoutParams(dp(68),dp(48)));browseBack.setVisibility(View.GONE);
@@ -186,7 +185,7 @@ public final class MainActivity extends Activity {
         LinearLayout footer=row();status=text(demo?"DEMO · SAMPLE LIBRARY":"READY · TAP TRACKS TO QUEUE",10,Retro.MUTED);status.setMaxLines(2);footer.addView(status,new LinearLayout.LayoutParams(0,dp(42),1));undoButton=button("UNDO",this::doUndo);footer.addView(undoButton,new LinearLayout.LayoutParams(dp(54),dp(42)));libraryHost.addView(footer);root.addView(new AcquisitionStatusView(this));addDestinationWheel();updatePlayer();
     }
     void addDestinationWheel(){destinationWheel=Retro.navigationBar(this,false);root.addView(destinationWheel,new LinearLayout.LayoutParams(-1,dp(64)));}
-    void saveQueue(){if(demo){say("Connect to save playlists");return;}List<Track> snapshot=new ArrayList<>(shown);nameDialog("Save queue as playlist","",name->mutate(()->{api.create(name,snapshot);return null;},()->say("Playlist saved to Jellyfin")));}
+    void saveQueue(){if(demo){say("Connect to save playlists");return;}List<Track> snapshot=new ArrayList<>(shown);nameDialog("Save queue as playlist","",name->mutate(()->{api.create(name,snapshot);return null;},()->say("Playlist saved to Mixarr")));}
     void libraryMenu(){
         if(demo){say("Connect to manage your music");return;}
         List<String> actions=new ArrayList<>();if(shown.stream().anyMatch(t->t.type.equals("Audio")))actions.add("Add all to queue");if(section.equals("Playlists")&&parent==null)actions.add("New private playlist");if(playlist()){actions.add("Rename playlist");actions.add("Duplicate playlist");}if(shown.stream().anyMatch(t->t.type.equals("Audio")))actions.add("Download this view to phone");
@@ -253,13 +252,13 @@ public final class MainActivity extends Activity {
         mainScreen();if(previous!=null)restorePage(new BrowsePage(previous,rows,previousBrowseMore));else load(false);
     }
     void searchLayout(boolean keyboard){
-        base();rail(root,"REWINDAMP / MUSIC SEARCH");LinearLayout navigation=row();
+        base();rail(root,"MIXARR / MUSIC SEARCH");LinearLayout navigation=row();
         navigation.addView(Retro.action(this,"‹ BACK",this::closeSearch),new LinearLayout.LayoutParams(0,dp(48),1));
         root.addView(navigation);
-        TextView intro=Retro.heading(this,"Search your music","Find a track or artist in your Jellyfin library.");intro.setTag("search-intro");root.addView(intro);
+        TextView intro=Retro.heading(this,"Search your music","Find a track or artist in your Mixarr library.");intro.setTag("search-intro");root.addView(intro);
         LinearLayout find=row();search=field("Track title or artist",false);search.setText(query);find.addView(search,new LinearLayout.LayoutParams(0,dp(52),1));find.addView(Retro.action(this,"Done",this::hideKeyboard),new LinearLayout.LayoutParams(dp(60),dp(52)));root.addView(find);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);search.setOnEditorActionListener((v,a,event)->{searchNow();hideKeyboard();return true;});
-        root.addView(Retro.action(this,"Can’t find it? Search online  ›",()->{if(demo){say("Connect to Jellyfin to add tracks with Mixarr.");return;}hideKeyboard();startActivityForResult(new Intent(this,MixarrActivity.class).putExtra("query",search.getText().toString()),309);}),new LinearLayout.LayoutParams(-1,dp(48)));
+        root.addView(Retro.action(this,"Can’t find it? Search online  ›",()->{if(demo){say("Sign in to Mixarr to request tracks.");return;}hideKeyboard();startActivityForResult(new Intent(this,MixarrActivity.class).putExtra("query",search.getText().toString()),309);}),new LinearLayout.LayoutParams(-1,dp(48)));
         count=text("TYPE TO SEARCH · TAP RESULTS TO QUEUE",10,Retro.MUTED);root.addView(count,new LinearLayout.LayoutParams(-1,dp(28)));tools=row();root.addView(tools,new LinearLayout.LayoutParams(-1,-2));sectionButton=null;
         buildResults();root.addView(resultsHost,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout footer=row();status=text("Tap a result to add it to your listening queue",10,Retro.MUTED);status.setSingleLine();status.setEllipsize(TextUtils.TruncateAt.MARQUEE);status.setMarqueeRepeatLimit(-1);status.setSelected(true);footer.addView(status,new LinearLayout.LayoutParams(0,dp(40),1));undoButton=button("UNDO",this::doUndo);footer.addView(undoButton,new LinearLayout.LayoutParams(dp(54),dp(40)));root.addView(footer);addDestinationWheel();
@@ -276,7 +275,7 @@ public final class MainActivity extends Activity {
                 MediaItem current=player.getCurrentMediaItem();if(current!=null&&offline!=null&&offline.complete(current.mediaId)&&current.mediaMetadata.extras!=null&&!current.mediaMetadata.extras.getBoolean("offline"))say("Switching to downloaded copy…");else say("Playback failed. Try a downloaded track or check the connection.");
             }
         });if(!pendingQueue.isEmpty()){List<Track> pending=new ArrayList<>(pendingQueue);pendingQueue.clear();enqueue(pending);}updatePlayer();if(section.equals("Queue"))load(false);
-        }catch(Exception ignored){say("Could not connect to the audio service. Reopen Rewindamp.");}},command->handler.post(command));
+        }catch(Exception ignored){say("Could not connect to the audio service. Reopen Mixarr.");}},command->handler.post(command));
     }
     void resume(){if(demo){say("Demo preview — connect to play your music");return;}if(player==null)return;if(player.getMediaItemCount()==0){say("Tap a track to start building your queue");return;}if(player.getPlaybackState()==Player.STATE_ENDED)player.seekTo(0);if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();player.play();}
     void updateClock(){
@@ -463,7 +462,7 @@ public final class MainActivity extends Activity {
         labels.add("Select multiple tracks");
         new AlertDialog.Builder(this).setTitle(track.name).setItems(labels.toArray(new String[0]),(d,which)->{
             if(which==labels.size()-1){selecting=true;selected.add(index);render(false);return;}
-            if(demo){say("Connect to Jellyfin to manage your music");return;}
+            if(demo){say("Connect to Mixarr to manage your music");return;}
             switch(which){
                 case 0->enqueue(List.of(track));
                 case 1->{if(player!=null){player.addMediaItem(Math.max(0,player.getCurrentMediaItemIndex()+1),offline.media(track));if(player.getMediaItemCount()==1)resume();say("Added next");}}
@@ -486,7 +485,7 @@ public final class MainActivity extends Activity {
     void setUndo(Runnable action){undo=action;undoTime=System.currentTimeMillis();if(undoButton!=null)undoButton.setEnabled(true);}
     void doUndo(){Runnable action=undo;undo=null;if(action!=null)action.run();updatePlayer();}
     void toggleFavorite(Track track,boolean value){
-        store.editFavorite(track,value);invalidateBrowseHistory();for(int i=0;i<shown.size();i++)if(shown.get(i).id.equals(track.id))shown.set(i,shown.get(i).withFavorite(value));render(morePages);say(value?"Favourite saved · syncs with Jellyfin":"Favourite removed · syncs with Jellyfin");io.execute(()->new PlaybackReporter(api,store).sync());
+        store.editFavorite(track,value);invalidateBrowseHistory();for(int i=0;i<shown.size();i++)if(shown.get(i).id.equals(track.id))shown.set(i,shown.get(i).withFavorite(value));render(morePages);say(value?"Favourite saved · syncs with Mixarr":"Favourite removed · syncs with Mixarr");io.execute(()->new PlaybackReporter(api,store).sync());
     }
     void choosePlaylist(List<Track> tracks){if(tracks.isEmpty())return;if(demo){say("Connect to manage playlists");return;}
         work(()->{List<Track> all=new ArrayList<>();for(int start=0;;start+=100){List<Track> page=api.items("Playlist","",null,start);all.addAll(page);if(page.size()<100)return all;}},lists->{
@@ -502,7 +501,7 @@ public final class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},9);
         try{offline.enqueue(audio);say("Downloading "+audio.size()+" tracks · view Library → Offline");io.execute(()->{for(Track track:audio)try{if(store.artwork(track).length==0)store.artwork(track,api.image(track));}catch(Exception ignored){}});}catch(Exception ex){say("Could not start downloads. Reconnect and try again.");}
     }
-    void confirmRemoveDownload(Track track){new AlertDialog.Builder(this).setTitle("Remove downloaded copy?").setMessage("Only the copy on this phone is removed. The Jellyfin library is unchanged.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{offline.remove(track.id);handler.postDelayed(()->load(false),500);}).show();}
+    void confirmRemoveDownload(Track track){new AlertDialog.Builder(this).setTitle("Remove downloaded copy?").setMessage("Only the copy on this phone is removed. The Mixarr library is unchanged.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{offline.remove(track.id);handler.postDelayed(()->load(false),500);}).show();}
     <T> void work(Callable<T> task,Consumer<T> done){
         if(busy){say("A playlist request is already running. Queueing still works.");return;}busy=true;JellyfinApi expected=api;say("Working…");
         io.execute(()->{try{T value=task.call();handler.post(()->{if(destroyed||expected!=api)return;busy=false;done.accept(value);});}catch(Exception ex){handler.post(()->{if(destroyed||expected!=api)return;busy=false;say(message(ex));});}});
@@ -513,22 +512,22 @@ public final class MainActivity extends Activity {
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String name=input.getText().toString().trim();if(name.isBlank()){input.setError("Enter a name");return;}dialog.dismiss();action.accept(name);}));dialog.show();
     }
     void settings(){
-        String[] choices=demo?new String[]{"Connect to Jellyfin","About Rewindamp"}:new String[]{"Playback transitions","Downloads","Pause downloads","Resume downloads","Sync favourites and play history","Sign out","About Rewindamp"};
-        new AlertDialog.Builder(this).setTitle("Rewindamp "+BuildConfig.VERSION_NAME).setItems(choices,(d,i)->{
+        String[] choices=demo?new String[]{"Connect to Mixarr","About Mixarr"}:new String[]{"Playback transitions","Downloads","Pause downloads","Resume downloads","Sync favourites and play history","Sign out","About Mixarr"};
+        new AlertDialog.Builder(this).setTitle("Mixarr "+BuildConfig.VERSION_NAME).setItems(choices,(d,i)->{
             if(demo){if(i==0){demo=false;loginScreen();}else about();return;}
             switch(i){case 0->TransitionSettings.show(this);case 1->navigate("Offline");case 2->{offline.paused(true);say("Downloads paused");}case 3->{offline.paused(false);say("Downloads resumed");}
                 case 4->{say("Syncing…");io.execute(()->{new PlaybackReporter(api,store).sync();handler.post(()->say("Sync attempted · pending changes retry automatically"));});}
                 case 5->new AlertDialog.Builder(this).setTitle("Sign out?").setMessage("Playback and downloads stop. Saved queues and downloads stay private to this account on the phone.").setNegativeButton("Cancel",null).setPositiveButton("Sign out",(dd,w)->signOut()).show();default->about();}
         }).setNegativeButton("Close",null).show();
     }
-    void about(){new AlertDialog.Builder(this).setTitle("Rewindamp "+BuildConfig.VERSION_NAME).setMessage("Classic controls. Your Jellyfin music.\n\nTap tracks to append. Clear only in Queue.\nHold ≡ to drag playlist or queue entries. Hold a track for actions and multi-selection.\n\n10-band EQ with automatic headroom. The spectrum follows decoded audio; no microphone permission.\n\nAndroid Auto requires sign-in on your phone. For a sideloaded build, enable unknown sources in Android Auto developer settings.\n\nIndependent app; not affiliated with Winamp or Jellyfin.").setPositiveButton("Close",null).show();}
+    void about(){new AlertDialog.Builder(this).setTitle("Mixarr "+BuildConfig.VERSION_NAME).setMessage("Classic controls. Your Mixarr music.\n\nTap tracks to append. Clear only in Queue.\nHold ≡ to drag playlist or queue entries. Hold a track for actions and multi-selection.\n\n10-band EQ with automatic headroom. The spectrum follows decoded audio; no microphone permission.\n\nAndroid Auto requires sign-in on your phone. For a sideloaded build, enable unknown sources in Android Auto developer settings.\n\nIndependent app; not affiliated with Winamp or Jellyfin.").setPositiveButton("Close",null).show();}
     void signOut(){
         generation++;busy=false;JellyfinApi previous=api;if(player!=null)player.pause();if(controllerFuture!=null){MediaController.releaseFuture(controllerFuture);controllerFuture=null;}player=null;
-        stopService(new Intent(this,PlaybackService.class));OfflineLibrary.pause(this);new androidx.media3.exoplayer.scheduler.PlatformScheduler(this,42).cancel();SessionStore.clear(this);browseHistory.clear();previousBrowseRows=null;previousBrowse=null;musicPage=null;displayedKey="";api=null;offline=null;store=null;undo=null;pendingQueue.clear();shown.clear();parent=null;section="Tracks";query="";loginScreen();
+        stopService(new Intent(this,PlaybackService.class));stopService(new Intent(this,PodcastPlaybackService.class));PodcastLibrary.pause(this);new androidx.media3.exoplayer.scheduler.PlatformScheduler(this,43).cancel();PodcastSession.clear(this);OfflineLibrary.pause(this);new androidx.media3.exoplayer.scheduler.PlatformScheduler(this,42).cancel();SessionStore.clear(this);browseHistory.clear();previousBrowseRows=null;previousBrowse=null;musicPage=null;displayedKey="";api=null;offline=null;store=null;undo=null;pendingQueue.clear();shown.clear();parent=null;section="Tracks";query="";loginScreen();
         io.execute(()->{try{previous.request("POST","/Sessions/Logout",null);}catch(Exception ignored){}});
     }
     void say(String message){statusRevision++;if(status!=null)status.setText(message);}
-    String message(Exception ex){String text=ex.getMessage();if(text!=null&&(ex instanceof IllegalArgumentException||text.startsWith("Jellyfin")||text.startsWith("Sign-in")||text.startsWith("Your Jellyfin")||text.startsWith("This server")))return text;return "Cannot reach Jellyfin · downloaded music is available in Offline";}
+    String message(Exception ex){String text=ex.getMessage();if(text!=null&&(ex instanceof IllegalArgumentException||text.startsWith("Mixarr")||text.startsWith("Sign-in")||text.startsWith("Your Mixarr")||text.startsWith("This server")))return text;return "Cannot reach Mixarr · downloaded music is available in Offline";}
     List<Track> demoItems(){
         if(section.equals("Queue")||section.equals("Offline")||section.equals("History"))return List.of();
         if(section.equals("Playlists")&&parent==null)return List.of(new Track("list1","Late night transmission","","","Playlist","",0),new Track("list2","The good old days","","","Playlist","",0));

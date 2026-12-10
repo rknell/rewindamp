@@ -36,13 +36,13 @@ final class CarLibrary implements MediaLibrarySession.Callback {
     }
     @Override public int onPlayerCommandRequest(MediaSession session,MediaSession.ControllerInfo controller,int command){commandListener.accept(command);return androidx.media3.session.SessionResult.RESULT_SUCCESS;}
     @Override public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(MediaLibrarySession session,MediaSession.ControllerInfo controller,LibraryParams params){
-        return Futures.immediateFuture(LibraryResult.ofItem(folder("root","Rewindamp"),params));
+        return Futures.immediateFuture(LibraryResult.ofItem(folder("root","Mixarr"),params));
     }
     List<MediaItem> children(String id,int page,int pageSize)throws Exception{
         if(api==null||offline==null)return List.of(folder("signin","Sign in on your phone"));
         if(id.equals("root"))return List.of(folder("Tracks","Tracks"),folder("Albums","Albums"),folder("Artists","Artists"),folder("Playlists","Playlists"),folder("Favourites","Favourites"),folder("Offline","Downloaded music"));
         if(id.equals("signin"))return List.of();
-        List<Track> tracks;int offset=Math.max(0,page)*Math.max(1,Math.min(100,pageSize));boolean localPage=id.equals("Offline")||id.startsWith("Playlist:");
+        List<Track> tracks;int offset=Math.max(0,page)*Math.max(1,Math.min(100,pageSize));boolean localPage=id.equals("Offline")||id.startsWith("Playlist:")||api instanceof MixarrMusicApi&&(id.equals("Albums")||id.equals("Playlists"));
         if(id.equals("Offline"))tracks=offline.tracks(true);
         else{
             String[] parts=id.split(":",2);String section=parts.length==1?id:"Tracks",parent=parts.length==1?null:parts[1],type=parts.length==1?"":parts[0];
@@ -56,7 +56,7 @@ final class CarLibrary implements MediaLibrarySession.Callback {
         return io.submit(()->{try{return LibraryResult.ofItemList(children(id,page,size),params);}catch(Exception e){return LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_IO);}});
     }
     @Override public ListenableFuture<LibraryResult<MediaItem>> onGetItem(MediaLibrarySession s,MediaSession.ControllerInfo c,String id){
-        return io.submit(()->{try{if(id.equals("root"))return LibraryResult.ofItem(folder("root","Rewindamp"),null);return LibraryResult.ofItem(resolve(id),null);}catch(Exception e){return LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_BAD_VALUE);}});
+        return io.submit(()->{try{if(id.equals("root"))return LibraryResult.ofItem(folder("root","Mixarr"),null);return LibraryResult.ofItem(resolve(id),null);}catch(Exception e){return LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_BAD_VALUE);}});
     }
     private MediaItem resolve(String id)throws Exception{
         if(offline==null)throw new IllegalStateException();
@@ -65,7 +65,7 @@ final class CarLibrary implements MediaLibrarySession.Callback {
     }
     @Override public ListenableFuture<List<MediaItem>> onAddMediaItems(MediaSession session,MediaSession.ControllerInfo controller,List<MediaItem> items){
         if(controller.getUid()==android.os.Process.myUid()&&items.stream().allMatch(item->item.localConfiguration!=null))return Futures.immediateFuture(items);
-        // Never accept another app's URI: resolve an authorized Jellyfin ID ourselves.
+        // Never accept another app's URI: resolve an authorized Mixarr ID ourselves.
         return io.submit(()->{List<MediaItem> result=new ArrayList<>();for(MediaItem item:items){String query=item.requestMetadata.searchQuery;if(query!=null&&!query.isBlank()){List<Track> matches=api.browse("Tracks",query,null,"",0);if(!matches.isEmpty())result.add(offline.media(matches.get(0)));}else result.add(resolve(item.mediaId));}return result;});
     }
     @Override public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(MediaSession session,MediaSession.ControllerInfo controller,List<MediaItem> items,int index,long position){

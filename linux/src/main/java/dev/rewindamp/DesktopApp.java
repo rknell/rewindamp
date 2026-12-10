@@ -36,7 +36,7 @@ final class DesktopApp {
     private static final String[] SECTIONS = {"Tracks", "Albums", "Artists", "Playlists", "Favourites", "Offline", "History"};
     private final Path data;
     private final DesktopStore preferences;
-    private final JFrame frame = new JFrame("Rewindamp");
+    private final JFrame frame = new JFrame("Mixarr");
     private final java.awt.Image appIcon = new ImageIcon(DesktopApp.class.getResource("/dev.rewindamp.png")).getImage();
     private final ExecutorService io = Executors.newFixedThreadPool(5);
     private final JTabbedPane tabs = new JTabbedPane();
@@ -48,7 +48,7 @@ final class DesktopApp {
     private final JSlider seek = slider(JSlider.HORIZONTAL, 0, 1000, 0);
     private final JSlider volume = slider(JSlider.HORIZONTAL, 0, 100, 80);
     private final JPanel transport = new JPanel(new java.awt.GridLayout(1, 0, 5, 0));
-    private final Rail playerRail = new Rail("REWINDAMP");
+    private final Rail playerRail = new Rail("MIXARR");
     private JPanel equalizerPanel;
     private final JButton upNext = button("Up next", this::openActiveQueue);
     private final DesktopPlayer player;
@@ -70,8 +70,8 @@ final class DesktopApp {
     private final JTextField search = new JTextField(25);
     private final JButton back = quiet("‹ Back", this::goBack);
     private final JButton online = button("Search online", this::openMixarr);
-    private final JButton musicConnection = button("Connect Jellyfin", this::musicConnection);
-    private final JButton podcastConnection = button("Connect podcasts", this::podcastConnection);
+    private final JButton musicConnection = button("Sign in to Mixarr", this::musicConnection);
+    private final JButton podcastConnection = button("Sign in to Mixarr", this::podcastConnection);
     private final JCheckBox select = new JCheckBox("Select multiple");
     private final List<JSONObject> feeds = new ArrayList<>();
     private final ArrayDeque<MusicLocation> trail = new ArrayDeque<>();
@@ -349,18 +349,14 @@ final class DesktopApp {
             button("Undo", () -> { Runnable action = undo; undo = null; if (action != null) action.run(); }),
             button("Actions", () -> queueMenu(null))), BorderLayout.NORTH);
         panel.add(queue.scroll);
-        return DesktopTheme.panel("REWINDAMP PLAYLIST", panel);
+        return DesktopTheme.panel("MIXARR PLAYLIST", panel);
     }
 
     private void restore() {
         async(() -> DesktopSecrets.load("jellyfin"), state -> {
-            if (!state.has("token") || jellyfin != null || demo || connectingMusic || musicDeck != null) return;
-            installMusic(new JellyfinApi(JellyfinApi.normalizeServer(state.getString("server")), state.getString("token"),
-                state.getString("user"), state.getString("device"), "Linux"));
-        });
-        async(() -> DesktopSecrets.load("podcasts"), state -> {
-            if (state.has("token") && podcasts == null && !connectingPodcasts)
-                installPodcasts(new PodcastApi(state.getString("server"), state.getString("token"), state.optString("account", "1")));
+            if (!state.optBoolean("mixarr") || jellyfin != null || demo || connectingMusic || musicDeck != null) return;
+            try { installMusic(MixarrMusicApi.restore(state,"Linux")); }
+            catch (Exception e) { say("Could not restore Mixarr sign-in."); }
         });
     }
 
@@ -370,6 +366,7 @@ final class DesktopApp {
             if (!confirm("Disconnect music?", "Playback and desktop downloads for this connection will pause. Saved data stays in its account.")) return;
             JellyfinApi old = jellyfin;
             clearMusic();
+            clearPodcasts();
             if (old != null) {
                 connectingMusic = true;
                 async(() -> {
@@ -383,14 +380,13 @@ final class DesktopApp {
             }
             return;
         }
-        Login login = login(frame, "Connect Jellyfin", preferences.read("addresses").optString("jellyfin", "https://"), true);
+        Login login = login(frame, "Sign in to Mixarr", preferences.read("addresses").optString("mixarr", "https://mixarr.snappyapps.com.au"), true);
         if (login == null) return;
         connectingMusic = true;
-        say("Connecting to Jellyfin…");
+        say("Connecting to Mixarr…");
         async(() -> {
-            JellyfinApi api = JellyfinApi.login(login.address, login.user, login.password, "Linux");
-            boolean saved = DesktopSecrets.save("jellyfin", new JSONObject().put("server", api.server).put("token", api.token)
-                .put("user", api.userId).put("device", api.deviceId));
+            MixarrMusicApi api = MixarrMusicApi.signIn(login.address, login.user, login.password);
+            boolean saved = DesktopSecrets.save("jellyfin", api.state());
             return new Connection<>(api, saved);
         }, result -> {
             connectingMusic = false;
@@ -411,7 +407,7 @@ final class DesktopApp {
         demo = false;
         rowArtwork.clear();
         artworkPending.clear();
-        musicConnection.setText("Connect Jellyfin");
+        musicConnection.setText("Sign in to Mixarr");
         trail.clear();
         parent = null;
         loadMusic(null);
@@ -422,98 +418,58 @@ final class DesktopApp {
     private void installMusic(JellyfinApi api) {
         jellyfin = api;
         demo = false;
-        DesktopStore store = new DesktopStore(data, api.server, api.userId);
+        DesktopStore store = new DesktopStore(data, api.storageServer(), api.storageUser());
         Downloads downloads = new Downloads(store, id -> new MediaSource(api.downloadUrl(blankTrack(id)), api.authorization(), null));
         musicDeck = new DesktopPlayer.Deck(store, track -> new MediaSource(api.stream(track), api.authorization(), downloads.file(track.id)),
             null, new PlaybackReporter(api, store), downloads);
-        musicConnection.setText("Disconnect Jellyfin");
-        rememberAddress("jellyfin", api.server);
+        musicConnection.setText("Sign out of Mixarr");
+        rememberAddress("mixarr", api.server);
         activateLast(musicDeck, "music");
         downloads.start();
         loadMusic(null);
         loadQueue();
         mixarr.account(api, store);
+        if (api instanceof MixarrMusicApi unified) installPodcasts(unified.podcast());
         scheduleNetwork();
     }
 
     private void podcastConnection() {
-        if (connectingPodcasts) return;
-        if (podcasts != null) {
-            if (!confirm("Disconnect podcasts?", "Playback and desktop downloads for this server will pause.")) return;
-            if (player.active == podcastDeck) player.activate(null);
-            podcastDeck.downloads.close();
-            podcasts = null;
-            podcastDeck = null;
-            feed = null;
-            feeds.clear();
-            shows.removeAllItems();
-            podcastConnection.setText("Connect podcasts");
-            loadEpisodes();
-            loadQueue();
-            connectingPodcasts = true;
-            async(() -> DesktopSecrets.clear("podcasts"), cleared -> {
-                connectingPodcasts = false;
-                if (!cleared) say("Could not clear the desktop keyring entry. Remove it in your keyring if still present.");
-            });
-            return;
-        }
-        signInToPodcasts(preferences.read("addresses").optString("podcasts", "https://"), "");
+        musicConnection();
     }
 
-    private void signInToPodcasts(String address, String username) {
-        Login login = login(frame, "Connect Rewindamp Podcasts", address, true, username);
-        if (login == null) return;
-        connectingPodcasts = true;
-        say("Connecting to the podcast archive…");
-        async(() -> {
-            PodcastApi api;
-            try {
-                api = PodcastApi.login(login.address, login.user, login.password);
-                api.request("/api/feeds", null);
-            } catch (Exception e) {
-                throw new IOException(podcastLoginHelp(e), e);
-            }
-            return new Connection<>(api, DesktopSecrets.save("podcasts", new JSONObject().put("server", api.server).put("token", api.token).put("account", api.account)));
-        }, result -> {
-            connectingPodcasts = false;
-            installPodcasts(result.api);
-            keyring(result.saved);
-        }, error -> {
-            connectingPodcasts = false;
-            say("Podcast sign-in failed.");
-            Object[] choices = {"Try again", "Cancel"};
-            int choice = JOptionPane.showOptionDialog(frame, error.split("\n"), "Podcast sign-in failed",
-                JOptionPane.DEFAULT_OPTION, JOptionPane.ERROR_MESSAGE, null, choices, choices[0]);
-            if (choice == 0) signInToPodcasts(login.address, login.user);
-        });
+    private void clearPodcasts() {
+        if (podcastDeck != null) {
+            if (player.active == podcastDeck) player.activate(null);
+            podcastDeck.downloads.close();
+        }
+        podcasts = null;
+        podcastDeck = null;
+        feed = null;
+        feeds.clear();
+        shows.removeAllItems();
+        podcastConnection.setText("Sign in to Mixarr");
+        loadEpisodes();
+        loadQueue();
     }
 
     static String podcastLoginHelp(Exception error) {
-        String addressHelp = "Open your Rewindamp Podcasts site in a browser.\n"
-            + "Enter its HTTPS address, for example https://podcasts.example.com.";
-        if (error instanceof PodcastApi.HttpError http) {
-            return switch (http.status) {
-                case 401, 403 -> "The podcast server rejected your sign-in.\n"
-                    + "Check your username and password.\nAsk the account owner to reset your password or check your access.";
-                case 404, 405 -> "This address does not accept podcast sign-in (HTTP " + http.status + ").\n" + addressHelp;
-                case 429 -> "There have been too many sign-in attempts.\nWait a minute, then try again.";
-                default -> "The podcast server returned HTTP " + http.status + ".\n" + addressHelp + "\nIf the site is unavailable, try again later.";
-            };
+        if (error instanceof PodcastApi.HttpError response) {
+            if (response.status == 401) return "Check your credentials or reset your password.";
+            if (response.status == 429) return "Wait a minute before trying again.";
+            return "HTTP " + response.status + ". Check the server HTTPS address.";
         }
-        if (error instanceof IllegalArgumentException || error instanceof org.json.JSONException)
-            return "Could not sign in at this address.\n" + addressHelp;
-        return "Could not connect to Rewindamp Podcasts.\nCheck your network connection, then try again.\n" + addressHelp;
+        return "Could not reach the podcast archive.";
     }
 
     private void installPodcasts(PodcastApi api) {
-        DesktopStore store = new DesktopStore(data, api.server, api.storageAccount());
+        DesktopStore store = new DesktopStore(data, api.storageServer, api.storageAccount());
         podcasts = new PodcastState(api, store);
         Downloads downloads = new Downloads(store, id -> new MediaSource(api.audio(id), api.authorization(), null));
         downloads.networkAllowed(false);
         podcastDeck = new DesktopPlayer.Deck(store, track -> new MediaSource(api.audio(track.id), api.authorization(), downloads.file(track.id)),
             podcasts, null, downloads);
         player.autoDownloads = Math.max(0, Math.min(5, store.read("podcast-preferences").optInt("auto_downloads")));
-        podcastConnection.setText("Disconnect podcasts");
+        podcastConnection.setText("Sign out of Mixarr");
         String saved = store.read("podcast-browser").optString("feed");
         feed = saved.isBlank() ? null : saved;
         if (podcasts.showPlayed()) filter.setSelectedIndex(1);
@@ -537,7 +493,7 @@ final class DesktopApp {
     private void keyring(boolean saved) {
         if (!saved) JOptionPane.showMessageDialog(frame,
             "Your desktop keyring is unavailable. This connection will be kept for this session only.",
-            "Rewindamp keyring", JOptionPane.INFORMATION_MESSAGE);
+            "Mixarr keyring", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private record Connection<T>(T api, boolean saved) {}
@@ -630,7 +586,7 @@ final class DesktopApp {
         online.setEnabled(jellyfin != null);
         DesktopPlayer.Deck deck = musicDeck;
         JellyfinApi api = jellyfin;
-        if (deck == null) { showMusic(List.of(), anchor); say("Connect Jellyfin or open Demo to browse music."); return; }
+        if (deck == null) { showMusic(List.of(), anchor); say("Sign in to Mixarr or open Demo to browse music."); return; }
         String view = term.isBlank() ? section() : "Tracks";
         String query = term;
         Track root = parent;
@@ -1317,7 +1273,7 @@ final class DesktopApp {
     }
 
     private void settings() {
-        switch (choose("Rewindamp settings", List.of("Playback transitions", "Music downloads", "Sync favourites and listening history",
+        switch (choose("Mixarr settings", List.of("Playback transitions", "Music downloads", "Sync favourites and listening history",
             "Podcast settings", "Close to system tray"))) {
             case 0 -> transitions();
             case 1 -> downloadSettings(musicDeck);
@@ -1400,7 +1356,7 @@ final class DesktopApp {
         range.setHorizontalAlignment(SwingConstants.CENTER);
         settings.add(range);
         settings.add(choosePreset, BorderLayout.EAST);
-        return DesktopTheme.panel("REWINDAMP EQUALIZER", column(settings, sliders));
+        return DesktopTheme.panel("MIXARR EQUALIZER", column(settings, sliders));
     }
 
     private void toggleEqualizer() {
@@ -1419,7 +1375,7 @@ final class DesktopApp {
             show.addActionListener(event -> SwingUtilities.invokeLater(this::showWindow));
             quit.addActionListener(event -> SwingUtilities.invokeLater(this::close));
             menu.add(show); menu.add(quit);
-            tray = new java.awt.TrayIcon(appIcon, "Rewindamp", menu);
+            tray = new java.awt.TrayIcon(appIcon, "Mixarr", menu);
             tray.setImageAutoSize(true);
             tray.addActionListener(event -> SwingUtilities.invokeLater(this::showWindow));
             java.awt.SystemTray.getSystemTray().add(tray);
@@ -1477,8 +1433,8 @@ final class DesktopApp {
         transport.removeAll();
         boolean podcast = deck != null && deck == podcastDeck;
         int next = deck == null ? -1 : deck.adjacent(1, true);
-        playerRail.setText(podcast ? "REWINDAMP / PODCASTS" : "REWINDAMP");
-        audioSource.setText(podcast ? "REWINDAMP PODCASTS" : "JELLYFIN AUDIO");
+        playerRail.setText(podcast ? "MIXARR / PODCASTS" : "MIXARR");
+        audioSource.setText(podcast ? "MIXARR PODCASTS" : "JELLYFIN AUDIO");
         equalizerPanel.setVisible(!podcast && preferences.read("skin").optBoolean("equalizer", true));
         upNext.setVisible(podcast && next >= 0);
         if (podcast && next >= 0) upNext.setToolTipText("Up next · " + deck.queue.get(next).track().name);
@@ -1735,7 +1691,7 @@ final class DesktopApp {
     }
 
     private void say(String message) { status.setText(message == null || message.isBlank() ? " " : message); }
-    private String prompt(String message, String value) { return (String)JOptionPane.showInputDialog(frame, message, "Rewindamp", JOptionPane.PLAIN_MESSAGE, null, null, value); }
+    private String prompt(String message, String value) { return (String)JOptionPane.showInputDialog(frame, message, "Mixarr", JOptionPane.PLAIN_MESSAGE, null, null, value); }
     private boolean confirm(String title, String message) { return JOptionPane.showConfirmDialog(frame, message, title, JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION; }
     private int choose(String title, List<String> choices) {
         if (choices.isEmpty()) return -1;
@@ -1965,7 +1921,7 @@ final class DesktopApp {
 
     public static void main(String[] args) {
         if (GraphicsEnvironment.isHeadless()) {
-            System.err.println("Rewindamp needs a graphical Linux desktop.");
+            System.err.println("Mixarr needs a graphical Linux desktop.");
             return;
         }
         String xdg = System.getenv("XDG_DATA_HOME");
@@ -1978,14 +1934,14 @@ final class DesktopApp {
                     java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")));
                 instance = FileChannel.open(data.resolve(".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 if (instance.tryLock() == null) {
-                    JOptionPane.showMessageDialog(null, "Rewindamp is already running.");
+                    JOptionPane.showMessageDialog(null, "Mixarr is already running.");
                     System.exit(0);
                 }
                 DesktopTheme.apply();
                 new DesktopApp(data);
             } catch (Exception e) {
                 JOptionPane.showMessageDialog(null, "Could not open Rewindamp's private storage or media relay.",
-                    "Rewindamp", JOptionPane.ERROR_MESSAGE);
+                    "Mixarr", JOptionPane.ERROR_MESSAGE);
                 System.exit(1);
             }
         });

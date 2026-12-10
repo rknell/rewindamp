@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-final class JellyfinApi {
+class JellyfinApi {
     final String server, token, userId, deviceId;
     private final String device;
     private final java.util.LinkedHashMap<String,TrackSearch> searches=new java.util.LinkedHashMap<>(4,.75f,true);
@@ -38,10 +38,13 @@ final class JellyfinApi {
         JSONObject result = anonymous.request("POST", "/Users/AuthenticateByName", new JSONObject().put("Username", username).put("Pw", password));
         return new JellyfinApi(anonymous.server, result.getString("AccessToken"), result.getJSONObject("User").getString("Id"), anonymous.deviceId, device);
     }
+    String storageServer() { return server; }
+    String storageUser() { return userId; }
     String authorization() {
         return "MediaBrowser Client=\"Rewindamp\", Device=\"" + device + "\", DeviceId=\"" + deviceId + "\", Version=\"0.3.6\"" + (token.isEmpty() ? "" : ", Token=\"" + token + "\"");
     }
     JSONObject request(String method, String path, JSONObject body) throws Exception {
+        String service = this instanceof MixarrMusicApi ? "Mixarr" : "Jellyfin";
         HttpURLConnection connection = (HttpURLConnection) new URL(server + path).openConnection();
         connection.setConnectTimeout(15000); connection.setReadTimeout(20000);
         connection.setInstanceFollowRedirects(false); // Never forward credentials to a redirected host.
@@ -57,8 +60,8 @@ final class JellyfinApi {
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
                 if (code == 401) throw new IOException("Sign-in expired or credentials incorrect. Reconnect in Settings.");
-                if (code == 403) throw new IOException("Your Jellyfin account does not have permission for this action.");
-                throw new IOException("Jellyfin returned HTTP " + code + ". Check the server address and connection.");
+                if (code == 403) throw new IOException("Your " + service + " account does not have permission for this action.");
+                throw new IOException(service + " returned HTTP " + code + ". Check the server address and connection.");
             }
             if (code == 204) return new JSONObject();
             try (var input = connection.getInputStream()) {

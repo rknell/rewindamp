@@ -1,11 +1,11 @@
-# Rewindamp
+# Mixarr
 
-**Queue a vibe. A classic Winamp-inspired Jellyfin music player for Android.**
+**A self-hosted music and podcast player for Android, Linux, and the web.**
 
-Rewindamp makes it quick to turn your own music collection into the soundtrack for a party,
+Mixarr makes it quick to turn your own music collection into the soundtrack for a party,
 a road trip, or whatever mood you are putting together. Tap a track to start listening,
 then keep tapping to build the queue without replacing the song that is playing. Search,
-add a bunch of tracks, and save the whole queue as a Jellyfin playlist for next time.
+add a bunch of tracks, and save the whole queue as a Mixarr playlist for next time.
 
 **This project was vibe coded with AI assistance. Contributions are very welcome.**
 Bug fixes, better party and playlist workflows, accessibility improvements, testing on real
@@ -16,39 +16,31 @@ phones and Android Auto, and thoughtful UI polish all help. See [Contributing](C
 - Track-title and artist search that updates as you type, plus a metal letter thumbwheel.
 - A native classic-player skin, real ten-band EQ, and a spectrum that moves with the music.
 - Gapless playback, optional crossfade, offline downloads, and Android Auto browsing.
-- MIT licensed. Bring your own Jellyfin server and account. Android 8.0 or newer.
+- MIT licensed. Use a Mixarr server and account. Android 8.0 or newer.
 
 <p>
   <img src="docs/images/player.png" width="300" alt="Rewindamp classic player, equalizer and queue builder with fictional demo music" />
   <img src="docs/images/search.png" width="300" alt="Artist search with live results and quick queue additions, using fictional demo music" />
 </p>
 
-Independent app; unaffiliated with Winamp or Jellyfin. The interface is drawn natively;
+Independent app; unaffiliated with Winamp. The interface is drawn natively;
 no original Winamp skin images are bundled. Demo mode uses fictional titles.
 
 ## Linux desktop
 
-Rewindamp also runs as a standalone Linux desktop app. Get the x86-64 AppImage from [GitHub Releases](https://github.com/rknell/rewindamp/releases/latest). See the [Linux build and installation guide](linux/README.md) and [parity checklist](docs/client-parity.md).
+Mixarr also runs as a standalone Linux desktop app. Get the x86-64 AppImage from [GitHub Releases](https://github.com/rknell/rewindamp/releases/latest). See the [Linux build and installation guide](linux/README.md) and [parity checklist](docs/client-parity.md).
 
 <img src="docs/images/linux-player.png" width="680" alt="Rewindamp on Linux playing demo audio with the retro LCD, transport, equalizer and library wheels" />
 
-## Podcasts and Rewindamp Server
+## Podcasts and web player
 
-Rewindamp now includes a separate **Podcasts** deck using the same classic metal buttons,
-green LCD and title rails. Choose Podcasts on the bottom destination wheel, or connect from the login
-screen without a Jellyfin account. The independent Docker server downloads RSS episodes,
-archives them and synchronizes per-episode listening history. Server deployment, authentication, subscription passes and backup/restore are documented
-separately in `rewindamp-server/README.md` in the media-server workspace.
+Sign in once to Mixarr to open Music, Podcasts, Queue and online music requests. The music
+and podcast decks share the classic metal controls, green LCD and letter and destination wheels.
+Use `/player` on your Mixarr server for the browser player.
 
-Use **+ Find shows** to search Apple Podcasts' Australian catalogue by title or publisher.
-Choose a show, select a subscription pass, then confirm. New subscriptions default to future
-episodes only; already subscribed feeds are labelled. Manual RSS entry is also available in
-podcast settings. Connect with the server address, podcast username and password.
-The original account is named `owner` and keeps its subscriptions and history.
-The owner can create more accounts from **Users** in the server web console. Each account
-has its own subscriptions and listening history, with one server download shared by
-everyone subscribed to the same feed. Clients store a session token instead of the
-password. Podcast discovery uses the Rewindamp server and requires no Apple account or API key.
+Use **Find shows** to search Apple Podcasts' Australian catalogue or add a public RSS feed.
+New subscriptions default to future episodes. The server shares archived episode files while
+each account keeps its own subscriptions, listening positions and played or dismissed states.
 
 Podcast controls rewind 15 seconds or advance 30 seconds; playback speed, resume position,
 played/dismissed/reset actions and app-private phone downloads are separate from music.
@@ -104,21 +96,15 @@ are kept; phone files remain private to this app and server.
 
 ## Install
 
-Get the APK from [GitHub Releases](https://github.com/rknell/rewindamp/releases/latest),
-install it, and sign in to your Jellyfin server. To receive updates through **Obtainium**,
-choose **Add app** and paste `https://github.com/rknell/rewindamp`. Published releases include
-one APK and its checksum alongside the Linux AppImage, update metadata and checksums. Use HTTPS outside a trusted home network.
-Server base paths are supported. You can explore Demo mode before connecting.
-
-The existing published **0.3.6** release uses the former Jellyamp name and application ID.
-Current Rewindamp source uses the clean `dev.rewindamp` identity and installs separately;
-old app data is not automatically migrated. Builds remain debug signed. Uninstalling either
-app removes its phone-only downloads and saved data; server playlists remain on Jellyfin.
-The current Rewindamp APK is published on the same Releases page. See
-[RELEASING.md](RELEASING.md) for the signing and publishing process.
+Get the APK and Linux AppImage from [GitHub Releases](https://github.com/rknell/rewindamp/releases/latest).
+Sign in with the address and credentials of your Mixarr server. For Obtainium, keep using
+`https://github.com/rknell/rewindamp`. Mixarr updates the existing `dev.rewindamp` installation.
+After updating, sign in again using your Mixarr credentials. If your server operator has linked
+your old accounts, the app can reuse the private storage for verified legacy tracks and podcasts.
+You can explore Demo before connecting.
 
 To make a quick mix: tap tracks to queue them, open **Queue** to reorder or remove entries,
-and use **Save As** to keep the mix as a private Jellyfin playlist. Clearing the queue is an
+and use **Save As** to keep the mix as a private Mixarr playlist. Clearing the queue is an
 explicit action in the Queue view, so browsing for the next song does not wipe your mix.
 
 ## Build your queue
@@ -155,7 +141,7 @@ explicit action in the Queue view, so browsing for the next song does not wipe y
 - The queue, current index, playback position, shuffle/repeat and volume are saved in
   account-scoped private storage. Reopening restores it paused, so audio never starts
   unexpectedly. Position is checkpointed approximately every three seconds and on changes.
-- **SAVE AS** saves the queue as a private Jellyfin playlist.
+- **SAVE AS** saves the queue as a private Mixarr playlist.
 
 ## Library, artwork and playlists
 
@@ -193,9 +179,9 @@ Pulling the letter wheel only turns the wheel.
 Create private playlists, rename them, duplicate them, add multiple tracks, drag to reorder,
 and remove entries with undo. Hold a track and choose **Select multiple tracks** for multi-selection. Bulk actions
 include queueing, adding to a playlist, downloading and removing queue/playlist entries.
-Edits sync immediately and use the Jellyfin user's existing permissions. Exact playlist-entry
-IDs distinguish entries; Jellyfin versions that deduplicate additions retain that behavior.
-Media files are never deleted by playlist actions. Whole playlist deletion remains in Jellyfin.
+Edits sync immediately and use the Mixarr user's existing permissions. Exact playlist-entry
+IDs distinguish entries; Mixarr keeps repeated tracks as distinct playlist entries.
+Media files are never deleted by playlist actions. Delete a playlist from the Mixarr web player or API.
 
 ## Search that stays visible
 
@@ -210,8 +196,8 @@ and returns to the same search and scroll position.
 
 ## Add music through Mixarr
 
-From music search, choose **Can’t find it? Search online**. Sign in with a separate Mixarr
-account (the address defaults to `https://mixarr.snappyapps.com.au`), then use one field for
+From music search, choose **Can’t find it? Search online** to use your current Mixarr
+session. Use one field for
 a song, artist, album, or combination. Mixarr searches MusicBrainz with partial-word and typo
 matching. Review the title, artist, album, duration and version, then choose **ADD**.
 Searching never queues acquisition; only confirming a selected recording does.
@@ -243,17 +229,16 @@ updates every five seconds while Activity or online search is open, including th
 percentage, bytes, speed and ETA when supplied. Requests continue on Mixarr after leaving the
 screen. The last 30 requests (recordings or YouTube import batches) stay on the phone for status checks when you return.
 After a failure, **SEARCH AGAIN TO RETRY** obtains a fresh selection; choose Add again to retry.
-Reopening a search after returning checks Jellyfin again for newly available tracks.
+Reopening a search after returning checks Mixarr again for newly available tracks.
 
 Mixarr's acquisition/source settings, exclusions, rejected matches and media correction holds
 still apply. It reuses active jobs and available recordings and retains confirmed requests
-independently of playlists. Mixarr refreshes Jellyfin after acquisition; indexing can take time.
+independently of playlists. Completed audio enters the Mixarr player catalogue.
 This adds server library media through Mixarr, separate from **Download** phone copies.
 
-The Mixarr session cookie and CSRF token are encrypted with Android Keystore and scoped to the
-signed-in Jellyfin account. Jellyfin credentials are never sent to Mixarr. Passwords and selection
-tokens are not saved; **MIXARR CONNECTION → DISCONNECT MIXARR** clears the local session and
-attempts server logout. HTTPS is required outside local test hosts.
+The native Mixarr session is encrypted with Android Keystore. **Sign out** clears it and revokes
+the server session when connected. Passwords and selection tokens are not saved. Use HTTPS
+outside local test hosts.
 
 Deploy the matching Mixarr backend for the requester-only progress endpoint:
 `GET /api/v1/track-requests/jobs/{job_id}`. The endpoint returns only fixed stages and validated
@@ -264,6 +249,7 @@ The self-contained Android checks run against an HTTP fixture inside the emulato
 ```sh
 ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.rewindamp.MixarrIntegrationTest
 ```
+
 
 ## Gapless playback and optional crossfading
 
@@ -307,7 +293,7 @@ can consume more battery than hardware-offloaded playback. EQ can be collapsed w
 ## Offline music
 
 Open an album/playlist and choose **⋮ → Download this view to phone**, hold a track and
-choose **Download for offline**, or select several tracks from its long-press menu. Downloads use the original files permitted by your Jellyfin user's download policy.
+choose **Download for offline**, or select several tracks from its long-press menu. Downloads use the files available to your Mixarr account.
 Two files download concurrently, with progress and failure/retry status in **Offline** and an
 Android notification. **SET** pauses/resumes downloads. Hold a failed track to retry it.
 Android may ask for notification permission; files stay in private app storage.
@@ -327,18 +313,17 @@ local copies explicitly.
 
 ## Favourites and listening history
 
-Hold a track to open its actions and toggle its Jellyfin favourite. Changes are queued locally when
-necessary and retried against Jellyfin. Playback start/progress/stop events are sent from the
+Hold a track to open its actions and toggle its Mixarr favourite. Changes are queued locally when
+necessary and retried against Mixarr. Playback start/progress/stop events are sent from the
 service, including when the screen is closed. An account-scoped durable outbox retries network
 failures, including offline listening, when connected again. **SET → Sync favourites and play
-history** triggers another attempt. Jellyfin decides when a title qualifies as played; the
-History browser shows Jellyfin's played tracks, ordered by date played. Offline events sync to
-the current Jellyfin session when connectivity returns, so historical display times may reflect
+history** triggers another attempt. The History browser shows tracks ordered by recorded listening time. Offline events sync to
+the current Mixarr session when connectivity returns, so historical display times may reflect
 sync time. Pending sync work needs the app/service to run; it is not a separate periodic job.
 
 ## Android Auto
 
-A single Rewindamp entry opens Music and Podcasts. Reconnecting uses the last audio actually
+A single Mixarr entry opens Music and Podcasts. Reconnecting uses the last audio actually
 played, including the saved podcast position and speed. Browsing a different deck does not
 change that choice. Podcast car skips seek within the episode.
 
@@ -346,7 +331,7 @@ The exported car MediaLibraryService exposes Tracks, Albums, Artists, Playlists,
 Downloaded music to Android Auto, along with search, voice selection, artwork and normal
 transport controls. Sign in on the phone first. Car selections append to the existing queue
 and start the selected entry. Browsing only accepts the app's own UID or trusted system/media
-controllers, and externally supplied media IDs are resolved through the signed-in Jellyfin
+controllers, and externally supplied media IDs are resolved through the signed-in Mixarr
 account rather than accepting arbitrary stream URLs.
 
 For a sideloaded build, Android Auto may hide the app until its **Unknown sources** developer
@@ -362,7 +347,7 @@ The session is AES-GCM encrypted with an Android Keystore key. Passwords are not
 Authentication travels in headers, never in stored stream URLs or image URLs. Android backups
 are disabled. Queues, metadata, history outboxes, artwork and downloads live in app-private,
 server/user-scoped storage; credentials are not bundled with the APK. Signing out clears the
-local session and attempts server revocation; if offline, revoke the device in Jellyfin if needed.
+local session and attempts server revocation; change your Mixarr password to revoke other sessions if needed.
 No personal library, server credentials or runtime state belong in source or release outputs.
 
 ## Build and tests
@@ -376,7 +361,17 @@ are pinned. Core library desugaring supports Java APIs on older Android versions
 # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-With an Android emulator running, Docker, ffmpeg and Python 3 available:
+For the unified client check, start the generated-audio Mixarr fixture from the stack's
+`mixarr/backend` directory. Then run against an isolated Android emulator:
+
+```sh
+./gradlew connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.mixarrFixture=true \
+  -Pandroid.testInstrumentationRunnerArguments.class=dev.rewindamp.UnifiedMixarrIntegrationTest
+```
+
+The legacy regression fixtures still exercise upgrades and existing player behavior. With
+an Android emulator running, Docker, ffmpeg and Python 3 available:
 
 ```sh
 ./scripts/integration-test.sh
@@ -422,7 +417,7 @@ checks; no claims of Play Store or Android Auto certification are made.
 This is an actively evolving, vibe-coded personal project, and contributions are welcome.
 Open an issue with a reproducible problem or a feature idea, or send a focused pull request.
 [CONTRIBUTING.md](CONTRIBUTING.md) covers local builds, safe test fixtures and useful ways to help.
-Do not include your Jellyfin password, tokens, private server address or personal library data
+Do not include your Mixarr password, tokens, private server address or personal library data
 in an issue, screenshot or test fixture.
 
 ## License

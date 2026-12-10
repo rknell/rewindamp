@@ -1,5 +1,6 @@
-# Publishing Rewindamp updates
+# Publishing Mixarr updates
 
+The Mixarr apps keep their existing update channels and file naming for Obtainium and Gear Lever.
 Android and Linux updates are delivered through GitHub Releases in `rknell/rewindamp`.
 In Obtainium, add `https://github.com/rknell/rewindamp` as a GitHub source.
 Each stable release contains one `Rewindamp-<version>.apk` with `SHA256SUMS`, and one
@@ -10,7 +11,7 @@ Keep the AppImage filename pattern and embedded `latest` update channel stable f
    for every published update, including updates previously distributed locally.
 2. Add `docs/releases/<version>.md` with the user-visible changes and actual validation.
 3. Run the relevant isolated integration checks. Never test against production.
-4. Commit the Rewindamp client source to a clean `main` checkout of `rknell/rewindamp`.
+4. Commit the Mixarr client source to a clean `main` checkout of `rknell/rewindamp`.
 5. Use the GitHub workflow below. From a clean standalone checkout with authenticated `gh`
    and Git push access, `./scripts/release.sh` pushes the version tag and follows the same workflow.
 

@@ -38,6 +38,6 @@ final class Track {
         return placeholder.isEmpty()||java.util.Set.of("single","singles","noalbum","unknownalbum").contains(placeholder)
             ||label.matches(".*(?:\\s[-–—]\\s*singles?|\\s*\\(singles?\\)|\\s*\\[singles?\\])");
     }
-    String subtitle(){return artist.isBlank()?(type.equals("Playlist")?"JELLYFIN PLAYLIST":"MUSIC LIBRARY"):artist+(album.isBlank()?"":" · "+album);}
+    String subtitle(){return artist.isBlank()?(type.equals("Playlist")?"MIXARR PLAYLIST":"MUSIC LIBRARY"):artist+(album.isBlank()?"":" · "+album);}
     static String time(long millis){long seconds=Math.max(0,millis/1000);return String.format(java.util.Locale.US,"%d:%02d",seconds/60,seconds%60);}
 }

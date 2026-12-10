@@ -174,7 +174,7 @@ public final class PodcastPlaybackService extends MediaLibraryService {
             else return MediaLibrarySession.Callback.super.onCustomCommand(s, c, command, args);
             return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
         }
-        @Override public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(MediaLibrarySession s,MediaSession.ControllerInfo c,LibraryParams p){return Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder("podcasts","Rewindamp Podcasts"),p));}
+        @Override public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(MediaLibrarySession s,MediaSession.ControllerInfo c,LibraryParams p){return Futures.immediateFuture(LibraryResult.ofItem(CarLibrary.folder("podcasts","Mixarr Podcasts"),p));}
         @Override public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetChildren(MediaLibrarySession s,MediaSession.ControllerInfo c,String id,int page,int size,LibraryParams p){
             return network.submit(()->{try{if(library==null)return LibraryResult.ofItemList(List.of(CarLibrary.folder("signin","Connect podcast server on phone")),p);
                 List<MediaItem> result=new ArrayList<>();if(id.equals("podcasts")){result.add(CarLibrary.folder("inbox","Unplayed episodes"));result.add(CarLibrary.folder("phone","Phone downloads"));var feeds=library.feeds();for(int i=0;i<feeds.length();i++){var f=feeds.getJSONObject(i);result.add(CarLibrary.folder("feed:"+f.getString("id"),f.getString("title")));}}

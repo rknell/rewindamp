@@ -66,38 +66,18 @@ public final class PodcastActivity extends Activity {
             if(android.os.Build.VERSION.SDK_INT>=30){var padding=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.ime());root.setPadding(dp(8)+padding.left,dp(8)+padding.top,dp(8)+padding.right,dp(8)+padding.bottom);}
             else root.setPadding(dp(8)+insets.getSystemWindowInsetLeft(),dp(8)+insets.getSystemWindowInsetTop(),dp(8)+insets.getSystemWindowInsetRight(),dp(8)+insets.getSystemWindowInsetBottom());return insets;
         });setContentView(root);
-        LinearLayout header=row();header.addView(new Retro.Rail(this,"REWINDAMP / PODCASTS"),new LinearLayout.LayoutParams(0,dp(36),1));
+        LinearLayout header=row();header.addView(new Retro.Rail(this,"MIXARR / PODCASTS"),new LinearLayout.LayoutParams(0,dp(36),1));
         if(library!=null){header.addView(icon("sleep","Sleep timer",this::sleepTimer),new LinearLayout.LayoutParams(dp(44),dp(44)));header.addView(Retro.settingsButton(this,this::settings),new LinearLayout.LayoutParams(dp(44),dp(44)));}root.addView(header);
     }
     EditText input(String hint,boolean secret){EditText e=new EditText(this);e.setTextColor(Retro.GREEN);e.setHintTextColor(Retro.MUTED);e.setTypeface(Retro.MONO);e.setTextSize(13);e.setSingleLine();e.setHint(hint);e.setBackground(Retro.bevel(Retro.LCD,true));e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(secret?android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD:android.text.InputType.TYPE_TEXT_VARIATION_URI));if(secret)e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);return e;}
     void connectScreen(){
-        base();root.addView(text("PODCAST SERVER",24,Retro.GREEN));
-        EditText server=input("https://podcasts.example.com",false),user=input("Username (owner)",false),password=input("Password",true);
-        user.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
-        for(EditText field:List.of(server,user,password))root.addView(field,new LinearLayout.LayoutParams(-1,dp(56)));
-        status=text("",12,Retro.GOLD);
-        Button connect=button("CONNECT",()->{});
-        connect.setOnClickListener(v->{
-            connect.setEnabled(false);
-            String address=server.getText().toString(),username=user.getText().toString(),secret=password.getText().toString();
-            io.execute(()->{
-                try{
-                    PodcastApi candidate=PodcastApi.login(address,username,secret);
-                    candidate.request("/api/feeds",null);
-                    PodcastSession.save(this,candidate);
-                    handler.post(()->{
-                        if(destroyed)return;
-                        password.setText("");api=candidate;library=PodcastLibrary.get(this,api);
-                        screen();connectPlayer();loadFeeds();
-                    });
-                }catch(Exception e){handler.post(()->{
-                    connect.setEnabled(true);
-                    say("Could not sign in. Check the server address, username and password.");
-                });}
-            });
-        });
-        root.addView(connect,new LinearLayout.LayoutParams(-1,dp(48)));
-        root.addView(status,new LinearLayout.LayoutParams(-1,0,1));root.addView(Retro.navigationBar(this,true));
+        base();
+        root.addView(text("Sign in to Mixarr to open podcasts.",16,Retro.GREEN));
+        root.addView(button("SIGN IN TO MIXARR",()->{
+            Retro.openDeck(this,new Intent(this,MainActivity.class).putExtra("destination","music"),true);
+            finish();
+        }),new LinearLayout.LayoutParams(-1,dp(48)));
+        root.addView(Retro.navigationBar(this,true));
     }
     void screen(){
         base();LinearLayout lcd=column();lcd.setPadding(dp(12),dp(10),dp(12),dp(10));lcd.setBackground(Retro.bevel(Retro.LCD,true));
@@ -275,8 +255,14 @@ public final class PodcastActivity extends Activity {
                 return "Unsubscribed";
             })).show();
     }
-    void settings(){new AlertDialog.Builder(this).setTitle("Podcast settings").setItems(new String[]{"Sync listening history","Refresh selected show / all shows","Add RSS feed","Disconnect podcast server",library.showPlayed()?"Hide played and dismissed episodes":"Show played and dismissed episodes","Offline downloads","Sleep timer · "+library.sleepDescription(),"Unsubscribe from selected show"},(d,i)->{switch(i){case 7->unsubscribe(feed,String.valueOf(shows.getSelectedItem()));case 5->offlineSettings();case 6->sleepTimer();case 4->{library.preference("show_played",!library.showPlayed());if(!phone)inbox=!library.showPlayed();load(false);}case 0->request(connection->{connection.sync();return "Sync attempted · pending changes retry while playback service is running";});case 1->{String selected=feed;request(connection->{if(selected!=null)connection.api.request("/api/feeds/"+selected+"/refresh",new JSONObject());else{var feeds=connection.feeds();for(int n=0;n<feeds.length();n++)connection.api.request("/api/feeds/"+feeds.getJSONObject(n).getString("id")+"/refresh",new JSONObject());}return "Feed refresh queued · refresh this view shortly";});}case 2->{EditText url=input("https://example.com/podcast.rss",false);new AlertDialog.Builder(this).setTitle("Add RSS feed · future episodes only").setView(url).setNegativeButton("Cancel",null).setPositiveButton("Subscribe",(dd,w)->{String address=url.getText().toString().trim();request(connection->{connection.api.request("/api/feeds",new JSONObject().put("url",address).put("mode","future").put("only_if_new",true));handler.post(()->{if(connection==library&&!destroyed)loadFeeds();});return "Subscribed · initial feed establishes the baseline";});}).show();}case 3->new AlertDialog.Builder(this).setTitle("Disconnect podcasts?").setMessage("Playback and phone downloads stop. Your podcast account keeps its saved data.").setNegativeButton("Cancel",null).setPositiveButton("Disconnect",(dd,w)->disconnect()).show();}}).show();}
-    void disconnect(){generation++;if(player!=null)player.pause();if(future!=null){MediaController.releaseFuture(future);future=null;}player=null;stopService(new Intent(this,PodcastPlaybackService.class));PodcastLibrary.pause(this);new androidx.media3.exoplayer.scheduler.PlatformScheduler(this,43).cancel();PodcastSession.clear(this);api=null;library=null;clock=null;feed=null;pendingFeedId=null;feedIds.clear();episodes.clear();downloadLabels.clear();loading=false;buildingQueue=false;phone=false;inbox=true;connectScreen();}
+    void settings(){new AlertDialog.Builder(this).setTitle("Podcast settings").setItems(new String[]{"Sync listening history","Refresh selected show / all shows","Add RSS feed","Sign out of Mixarr",library.showPlayed()?"Hide played and dismissed episodes":"Show played and dismissed episodes","Offline downloads","Sleep timer · "+library.sleepDescription(),"Unsubscribe from selected show"},(d,i)->{switch(i){case 7->unsubscribe(feed,String.valueOf(shows.getSelectedItem()));case 5->offlineSettings();case 6->sleepTimer();case 4->{library.preference("show_played",!library.showPlayed());if(!phone)inbox=!library.showPlayed();load(false);}case 0->request(connection->{connection.sync();return "Sync attempted · pending changes retry while playback service is running";});case 1->{String selected=feed;request(connection->{if(selected!=null)connection.api.request("/api/feeds/"+selected+"/refresh",new JSONObject());else{var feeds=connection.feeds();for(int n=0;n<feeds.length();n++)connection.api.request("/api/feeds/"+feeds.getJSONObject(n).getString("id")+"/refresh",new JSONObject());}return "Feed refresh queued · refresh this view shortly";});}case 2->{EditText url=input("https://example.com/podcast.rss",false);new AlertDialog.Builder(this).setTitle("Add RSS feed · future episodes only").setView(url).setNegativeButton("Cancel",null).setPositiveButton("Subscribe",(dd,w)->{String address=url.getText().toString().trim();request(connection->{connection.api.request("/api/feeds",new JSONObject().put("url",address).put("mode","future").put("only_if_new",true));handler.post(()->{if(connection==library&&!destroyed)loadFeeds();});return "Subscribed · initial feed establishes the baseline";});}).show();}case 3->new AlertDialog.Builder(this).setTitle("Sign out of Mixarr?").setMessage("Playback and phone downloads stop. Your podcast account keeps its saved data.").setNegativeButton("Cancel",null).setPositiveButton("Disconnect",(dd,w)->disconnect()).show();}}).show();}
+    void disconnect(){generation++;if(player!=null)player.pause();if(future!=null){MediaController.releaseFuture(future);future=null;}player=null;stopService(new Intent(this,PodcastPlaybackService.class));PodcastLibrary.pause(this);new androidx.media3.exoplayer.scheduler.PlatformScheduler(this,43).cancel();if(api!=null&&api.unified){
+            JellyfinApi session=SessionStore.load(this);
+            SessionStore.clear(this);OfflineLibrary.pause(this);stopService(new Intent(this,PlaybackService.class));
+            new androidx.media3.exoplayer.scheduler.PlatformScheduler(this,42).cancel();
+            if(session!=null)io.execute(()->{try{session.request("POST","/Sessions/Logout",null);}catch(Exception ignored){}});
+        }
+        PodcastSession.clear(this);api=null;library=null;clock=null;feed=null;pendingFeedId=null;feedIds.clear();episodes.clear();downloadLabels.clear();loading=false;buildingQueue=false;phone=false;inbox=true;connectScreen();}
     void say(String value){if(status!=null)status.setText(value);}
     @Override protected void onDestroy(){destroyed=true;handler.removeCallbacksAndMessages(null);if(future!=null)MediaController.releaseFuture(future);io.shutdown();super.onDestroy();}
 }

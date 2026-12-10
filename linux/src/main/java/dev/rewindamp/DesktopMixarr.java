@@ -39,11 +39,20 @@ final class DesktopMixarr implements AutoCloseable {
 
     JLabel summary() { return activitySummary; }
 
+    private boolean unified;
+
     void account(JellyfinApi jellyfin, DesktopStore store) {
         disconnectAccount();
         this.store = store;
         try { scope = MixarrApi.scope(jellyfin); }
         catch (Exception e) { throw new IllegalStateException(e); }
+        unified = jellyfin instanceof MixarrMusicApi;
+        if (jellyfin instanceof MixarrMusicApi nativeApi) {
+            api = nativeApi.acquisition();
+            refreshActivity();
+            poll();
+            return;
+        }
         String key = scope;
         restoring = true;
         io.submit(() -> {
@@ -64,6 +73,7 @@ final class DesktopMixarr implements AutoCloseable {
     void disconnectAccount() {
         generation++;
         scope = null;
+        unified = false;
         store = null;
         api = null;
         busy = false;
@@ -126,7 +136,7 @@ final class DesktopMixarr implements AutoCloseable {
     }
 
     private void connect() {
-        if (busy || restoring || scope == null) return;
+        if (unified || busy || restoring || scope == null) return;
         if (api != null) {
             if (JOptionPane.showConfirmDialog(window, "Disconnect this Mixarr account?", "Mixarr", JOptionPane.OK_CANCEL_OPTION)
                 != JOptionPane.OK_OPTION) return;
