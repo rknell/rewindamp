@@ -95,7 +95,7 @@ final class MixarrMusicApi extends JellyfinApi {
         return parseList(request("GET",MUSIC+path,null).getJSONArray("items"),type);
     }
 
-    private List<Track> parseList(JSONArray entries,String type) {
+    private List<Track> parseList(JSONArray entries,String type) throws org.json.JSONException {
         List<Track> result=new ArrayList<>();
         for(int i=0;i<entries.length();i++){
             JSONObject item=entries.getJSONObject(i);
