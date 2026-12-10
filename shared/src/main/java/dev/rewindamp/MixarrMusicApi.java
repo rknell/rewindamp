@@ -132,7 +132,7 @@ final class MixarrMusicApi extends JellyfinApi {
         JSONArray entries=response.getJSONArray("items");
         int total=response.optInt("total",-1);
         // Advance by the server's raw rows so server-side caps and filtered non-audio rows cannot truncate the library.
-        return new Page(parseList(entries,"Audio"),entries.length(),entries.isEmpty()||total>=0&&offset+entries.length()>=total);
+        return new Page(parseList(entries,"Audio"),entries.length(),entries.length()==0||total>=0&&offset+entries.length()>=total);
     }
 
     @Override List<Track> browseAll(String section,String search,String parent,String parentType) throws Exception {
