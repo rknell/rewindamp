@@ -33,6 +33,7 @@ public final class DesktopIntegrationTest {
             testChapters();
             testPodcastSignInErrors();
             testMixarrSignInErrors();
+            testMusicProgress();
             testFixture(temp);
             testAudio(temp);
             if (List.of(args).contains("--mixarr-fixture")) testUnifiedMixarr(temp);
@@ -65,6 +66,55 @@ public final class DesktopIntegrationTest {
         }
         DesktopStore podcastStore = new DesktopStore(temp,podcasts.storageServer,podcasts.storageAccount());
         assert new PodcastState(podcasts,podcastStore).feeds().length()==1;
+    }
+
+    private static void testMusicProgress() throws Exception {
+        AtomicInteger published = new AtomicInteger(), requests = new AtomicInteger();
+        var early = new java.util.concurrent.atomic.AtomicBoolean();
+        var fail = new java.util.concurrent.atomic.AtomicBoolean();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/music/tracks", exchange -> {
+            requests.incrementAndGet();
+            String query = exchange.getRequestURI().getQuery();
+            int offset = Integer.parseInt(query.split("offset=")[1].split("&")[0]);
+            if (offset == 100) early.set(published.get() == 100);
+            if (offset > 0 && fail.get()) {
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+                return;
+            }
+            JSONArray items = new JSONArray();
+            for (int i = offset; i < Math.min(offset + 100, 225); i++)
+                items.put(new JSONObject().put("id", i + 1).put("title", "Synthetic track " + i).put("artist", "Fixture"));
+            byte[] body = new JSONObject().put("items", items).toString().getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var stream = exchange.getResponseBody()) { stream.write(body); }
+        });
+        server.start();
+        try {
+            JellyfinApi api = MixarrMusicApi.restore(new JSONObject().put("mixarr", true)
+                .put("server", "http://127.0.0.1:" + server.getAddress().getPort())
+                .put("token", "synthetic-token").put("user", "1"), "Linux");
+            List<List<Track>> snapshots = new java.util.ArrayList<>();
+            List<Track> tracks = api.browseAll("Tracks", "", null, "", rows -> {
+                published.set(rows.size()); snapshots.add(rows);
+            });
+            assert early.get() : "First tracks must be published before the next page is requested";
+            assert tracks.size() == 225 && published.get() == 225;
+            assert snapshots.get(0).size() == 100 : "Progress snapshots must stay stable";
+            assert tracks.stream().map(t -> t.id).distinct().count() == 225;
+            fail.set(true); published.set(0);
+            try {
+                api.browseAll("Tracks", "", null, "", rows -> published.set(rows.size()));
+                throw new AssertionError("A later page failure must not report a complete collection");
+            } catch (IOException expected) { assert published.get() == 100; }
+            fail.set(false); requests.set(0);
+            try {
+                api.browseAll("Tracks", "", null, "", rows -> Thread.currentThread().interrupt());
+                throw new AssertionError("Superseded requests must stop fetching pages");
+            } catch (java.io.InterruptedIOException expected) { assert requests.get() == 1; }
+            finally { Thread.interrupted(); }
+        } finally { server.stop(0); }
     }
 
     private static void testSignInForm() throws Exception {

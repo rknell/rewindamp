@@ -119,11 +119,23 @@ final class MixarrMusicApi extends JellyfinApi {
     }
 
     @Override List<Track> browseAll(String section,String search,String parent,String parentType) throws Exception {
+        return browseAll(section,search,parent,parentType,null);
+    }
+
+    @Override List<Track> browseAll(String section,String search,String parent,String parentType,
+            java.util.function.Consumer<List<Track>> progress) throws Exception {
         List<Track> result=new ArrayList<>();
+        long publishedAt=0;
         for(int offset=0;;offset+=100){
             if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("Search superseded");
             List<Track> next=browse(section,search,parent,parentType,offset);
+            if(Thread.currentThread().isInterrupted())throw new java.io.InterruptedIOException("Search superseded");
             result.addAll(next);
+            long now=System.nanoTime();
+            if(progress!=null&&!next.isEmpty()&&(offset==0||next.size()<100||now-publishedAt>=250_000_000L)){
+                progress.accept(List.copyOf(result));
+                publishedAt=now;
+            }
             if(next.size()<100)return result;
         }
     }

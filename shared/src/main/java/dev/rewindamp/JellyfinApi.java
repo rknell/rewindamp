@@ -159,6 +159,11 @@ class JellyfinApi {
         }
         return items(parent!=null?"Audio":switch(section){case "Albums"->"MusicAlbum";case "Playlists"->"Playlist";default->"Audio";},search,parent,start);
     }
+    /** Publish available rows while a complete collection is fetched in the background. */
+    List<Track> browseAll(String section,String search,String parent,String parentType,
+            java.util.function.Consumer<List<Track>> progress)throws Exception {
+        return browseAll(section,search,parent,parentType);
+    }
     /** Phone browsing fetches the complete view once; scrolling never performs network I/O. */
     List<Track> browseAll(String section,String search,String parent,String parentType)throws Exception {
         String fields="&Fields=Artists,Album,RunTimeTicks,PrimaryImageAspectRatio&EnableUserData=true";

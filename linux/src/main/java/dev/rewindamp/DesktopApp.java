@@ -92,6 +92,7 @@ final class DesktopApp {
     private boolean seeking, updating, changingShows, demo, networkBusy, connectingMusic, connectingPodcasts;
     private Future<?> libraryTask, podcastTask;
     private long libraryGeneration, podcastGeneration;
+    private boolean libraryIncomplete;
     private DesktopPlayer.Deck displayedQueue;
     private int lastDownloadCount = -1;
     private final java.util.Set<String> artworkPending = new HashSet<>();
@@ -622,6 +623,7 @@ final class DesktopApp {
 
     private void loadMusic(Anchor anchor) {
         long generation = ++libraryGeneration;
+        libraryIncomplete = false;
         if (libraryTask != null) libraryTask.cancel(true);
         back.setEnabled(!trail.isEmpty());
         back.setToolTipText(parent == null ? "Return to the previous view" : parent.name);
@@ -652,18 +654,29 @@ final class DesktopApp {
             : "catalog:" + view + ":" + (root == null ? "" : root.id) + ":" + query;
         List<Track> cache = deck.store.cachedTracks(key);
         showMusic(cache == null ? List.of() : prepared(deck, view, query, root, cache), anchor);
+        libraryIncomplete = cache == null;
+        say(cache == null ? "Loading music…" : "Refreshing music · showing saved library…");
         libraryTask = async(() -> {
-            List<Track> rows = api.browseAll(view, query, root == null ? null : root.id, root == null ? "" : root.type);
+            List<Track> rows = api.browseAll(view, query, root == null ? null : root.id, root == null ? "" : root.type, partial -> {
+                List<Track> available = cache == null ? prepared(deck, view, query, root, partial) : List.of();
+                SwingUtilities.invokeLater(() -> {
+                    if (generation != libraryGeneration) return;
+                    if (cache == null) showMusic(available, music.anchor());
+                    if (tabs.getSelectedIndex() == 0) say("Loading music · " + partial.size() + " items received…");
+                });
+            });
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
             deck.store.tracks(key, rows);
             return prepared(deck, view, query, root, rows);
         }, rows -> {
             if (generation != libraryGeneration) return;
+            libraryIncomplete = false;
             Anchor current = music.anchor();
             showMusic(rows, current == null ? anchor : current);
         }, error -> {
             if (generation != libraryGeneration) return;
-            say(cache == null ? error : "Offline · showing the saved music library.");
+            say(cache == null ? error + (music.model.isEmpty() ? "" : " · Some tracks loaded; Refresh to retry.")
+                : "Offline · showing the saved music library.");
         });
     }
 
@@ -765,13 +778,20 @@ final class DesktopApp {
         }
         if (!all.isEmpty()) {
             item(menu, "Add all to queue", () -> append(all, false, false));
-            if (!demo) item(menu, "Download this view", () -> downloadTracks(all));
+            menu.getComponent(menu.getComponentCount() - 1).setEnabled(!libraryIncomplete);
+            if (!demo) {
+                item(menu, "Download this view", () -> downloadTracks(all));
+                menu.getComponent(menu.getComponentCount() - 1).setEnabled(!libraryIncomplete);
+            }
         }
         if (!demo) {
             item(menu, "Create playlist", () -> createPlaylist(tracks));
             if (parent != null && parent.type.equals("Playlist")) {
                 item(menu, "Rename playlist", this::renamePlaylist);
-                item(menu, "Duplicate playlist", () -> createPlaylist(all));
+                item(menu, "Duplicate playlist", () -> {
+                    if (libraryIncomplete) { say("The full playlist is still loading. Refresh to retry if loading failed."); return; }
+                    createPlaylist(all);
+                });
                 if (!tracks.isEmpty()) item(menu, "Remove playlist entries", () -> removePlaylist(tracks));
                 if (tracks.size() == 1) {
                     item(menu, "Move playlist entry up", () -> movePlaylist(tracks.get(0), -1));

@@ -45,7 +45,7 @@ each account keeps its own subscriptions, listening positions and played or dism
 Podcast controls rewind 15 seconds or advance 30 seconds; playback speed, resume position,
 played/dismissed/reset actions and app-private phone downloads are separate from music.
 The clean Android application ID is `dev.rewindamp`. It installs separately from Jellyamp;
-old Jellyamp app data is not automatically migrated. Current source version is **0.5.1**.
+old Jellyamp app data is not automatically migrated. Current source version is **0.5.2**.
 Music and podcast decks share a horizontal metal destination wheel for Music / Podcasts /
 Queue, including their connection screens. Dragging highlights each newly selected
 destination in green and gives a haptic tick at every detent, like the vertical letter
@@ -113,8 +113,7 @@ explicit action in the Queue view, so browsing for the next song does not wipe y
   subsequent taps keep the current song and position. Adding to a paused queue leaves it paused.
 - Open the **⋮** menu at the top of a playlist, album or track view and choose
   **Add all to queue** to append the complete view without scrolling. **ADD ALL** is also
-  available at the very end of the track list. The entire library is reachable
-  in one load, with no pagination or further fetches while scrolling. Only visible rows are
+  available at the very end of the track list. The library loads automatically in the background, with the first results available immediately. Whole-library queue and download actions become available after loading finishes; scrolling does not trigger extra requests. Only visible rows are
   drawn, so large libraries stay light. Search results and playlist entries also load in full.
 - **Turn the metal letter wheel** on the right to jump immediately to a letter, then scroll
   the list on the left to choose a track. The full-height knurled drum has a fixed pointer, green letter

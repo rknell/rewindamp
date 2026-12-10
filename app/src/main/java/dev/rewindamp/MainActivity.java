@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
     private final List<Integer> letterPositions=new ArrayList<>();
     private BaseAdapter resultAdapter;
     private final List<Integer> visibleRows=new ArrayList<>();
-    private boolean loadingPage=false,pageFailed=false,hasAudioRows=false;
+    private boolean loadingPage=false,pageFailed=false,hasAudioRows=false,partialLibrary=false;
     private TextView title,artist,status,count,audioInfo;
     private Retro.Digits clock;
     private Retro.Spectrum spectrum;
@@ -188,6 +188,7 @@ public final class MainActivity extends Activity {
     void saveQueue(){if(demo){say("Connect to save playlists");return;}List<Track> snapshot=new ArrayList<>(shown);nameDialog("Save queue as playlist","",name->mutate(()->{api.create(name,snapshot);return null;},()->say("Playlist saved to Mixarr")));}
     void libraryMenu(){
         if(demo){say("Connect to manage your music");return;}
+        if(loadingPage||partialLibrary){say("The full collection has not finished loading. You can queue individual tracks; refresh to retry if loading failed.");return;}
         List<String> actions=new ArrayList<>();if(shown.stream().anyMatch(t->t.type.equals("Audio")))actions.add("Add all to queue");if(section.equals("Playlists")&&parent==null)actions.add("New private playlist");if(playlist()){actions.add("Rename playlist");actions.add("Duplicate playlist");}if(shown.stream().anyMatch(t->t.type.equals("Audio")))actions.add("Download this view to phone");
         if(actions.isEmpty()){say("Tap tracks to add them. Hold a track for more actions.");return;}
         new AlertDialog.Builder(this).setTitle("Library actions").setItems(actions.toArray(new String[0]),(d,i)->{switch(actions.get(i)){
@@ -225,11 +226,11 @@ public final class MainActivity extends Activity {
         int top=restoreScroll>=0?restoreTop:resultScroll==null||resultScroll.getChildCount()==0?0:resultScroll.getChildAt(0).getTop()-resultScroll.getPaddingTop();
         return new BrowseState(section,query,parent,parentType,parentName,scroll,top);
     }
-    BrowsePage capturePage(){return new BrowsePage(captureBrowse(),loadingPage&&shown.isEmpty()?null:new ArrayList<>(shown),morePages);}
+    BrowsePage capturePage(){return new BrowsePage(captureBrowse(),(loadingPage||partialLibrary)?null:new ArrayList<>(shown),morePages);}
     Bundle saveBrowse(BrowseState page){Bundle saved=new Bundle();saved.putString("section",page.section());saved.putString("query",page.query());saved.putString("parent",page.parent());saved.putString("type",page.parentType());saved.putString("name",page.parentName());saved.putInt("scroll",page.scroll());saved.putInt("top",page.top());return saved;}
     BrowseState readBrowse(Bundle saved){return new BrowseState(saved.getString("section","Tracks"),saved.getString("query",""),saved.getString("parent"),saved.getString("type",""),saved.getString("name",""),saved.getInt("scroll"),saved.getInt("top"));}
     void restorePage(BrowsePage page){
-        generation++;if(browseTask!=null)browseTask.cancel(true);loadingPage=false;pageFailed=false;selected.clear();selecting=false;
+        generation++;if(browseTask!=null)browseTask.cancel(true);loadingPage=false;partialLibrary=false;pageFailed=false;selected.clear();selecting=false;
         BrowseState state=page.state();section=state.section();query=state.query();parent=state.parent();parentType=state.parentType();parentName=state.parentName();restoreScroll=state.scroll();restoreTop=state.top();if(!search.getText().toString().equals(query))search.setText(query);
         if(queue()||section.equals("Offline")||page.rows()==null)load(false);else{shown.clear();shown.addAll(page.rows());render(page.more());say(libraryStatus());}
     }
@@ -310,6 +311,8 @@ public final class MainActivity extends Activity {
     String libraryStatus(){return (queue()?"QUEUE":parent!=null?parentName:section).toUpperCase(Locale.ROOT)+" · "+shown.size()+" ITEMS";}
     void load(boolean refresh){
         if(browseTask!=null)browseTask.cancel(true);
+        boolean previousPartial=partialLibrary;
+        partialLibrary=false;
         loadingPage=false;pageFailed=false;morePages=false;
         int request=++generation;String requestedSection=section,requestedParent=parent,requestedType=parentType,requestedQuery=query;
         if(searchScreen&&requestedQuery.isBlank()){shown.clear();render(false);return;}
@@ -320,21 +323,27 @@ public final class MainActivity extends Activity {
         boolean sameView=displayedKey.equals(cacheKey);List<Track> cached=store.cachedTracks(catalog?"music-catalog-v1":cacheKey);
         if(cached==null&&catalog){cached=store.cachedTracks(browseKey("Tracks",null,""));if(cached==null)cached=store.cachedTracks(browseKey("Artists",null,""));}
         if(cached==null&&requestedSection.equals("Favourites")&&requestedParent==null&&requestedQuery.isBlank())cached=store.cachedTracks("favourites-local");
-        boolean saved=cached!=null,keep=sameView&&!shown.isEmpty();
+        boolean saved=cached!=null,keep=sameView&&!shown.isEmpty()&&!previousPartial;
         if(!keep){shown.clear();if(saved)shown.addAll(cached);sortLibrary();}
         displayedKey=cacheKey;loadingPage=!saved&&!keep;render(false);
         if(refresh)say("Refreshing library…");else if(!sameView||loadingPage)say(loadingPage?"Loading collection…":libraryStatus());
         JellyfinApi requestedApi=api;LibraryStore requestedStore=store;boolean silent=(saved||keep)&&!refresh;long expectedStatus=statusRevision;
         browseTask=(searchScreen?searchIo:io).submit(()->{try{
-            List<Track> tracks=requestedApi.browseAll(requestedSection,requestedQuery,requestedParent,requestedType);if(Thread.currentThread().isInterrupted())return;
+            List<Track> tracks=requestedApi.browseAll(requestedSection,requestedQuery,requestedParent,requestedType,partial -> {
+                handler.post(() -> {
+                    if(destroyed||request!=generation)return;
+                    if(!saved&&!keep){partialLibrary=true;applyRefreshedTracks(partial,true);render(false);}
+                    if(statusRevision==expectedStatus&&status!=null)status.setText("Loading collection · "+partial.size()+" items received…");
+                });
+            });if(Thread.currentThread().isInterrupted())return;
             requestedStore.tracks(cacheKey,tracks);if(catalog)requestedStore.tracks("music-catalog-v1",tracks);if(requestedSection.equals("Favourites")&&requestedParent==null&&requestedQuery.isBlank())requestedStore.tracks("favourites-local",tracks);
-            handler.post(()->{if(destroyed||request!=generation)return;applyRefreshedTracks(tracks,saved||keep);loadingPage=false;render(false);if(statusRevision==expectedStatus)say(libraryStatus()+(refresh?" · refreshed":""));});
+            handler.post(()->{if(destroyed||request!=generation)return;applyRefreshedTracks(tracks,saved||keep||partialLibrary);partialLibrary=false;loadingPage=false;render(false);if(statusRevision==expectedStatus)say(libraryStatus()+(refresh?" · refreshed":""));});
         }catch(Exception ex){if(Thread.currentThread().isInterrupted())return;
-            handler.post(()->{if(destroyed||request!=generation)return;loadingPage=false;pageFailed=!saved&&!keep;render(false);if(statusRevision==expectedStatus){if(refresh)say("Refresh failed · saved library retained");else if(!silent)say(message(ex));}});
+            handler.post(()->{if(destroyed||request!=generation)return;loadingPage=false;pageFailed=!saved&&!keep;render(false);if(statusRevision==expectedStatus){if(refresh)say("Refresh failed · saved library retained");else if(!silent)say(message(ex)+(partialLibrary?" · Some tracks loaded; refresh to retry.":""));}});
         }});
     }
     void applyRefreshedTracks(List<Track> tracks,boolean keepPosition){
-        int first=resultScroll.getFirstVisiblePosition();Track anchor=first<visibleRows.size()?shown.get(visibleRows.get(first)):null;int top=resultScroll.getChildCount()==0?0:resultScroll.getChildAt(0).getTop()-resultScroll.getPaddingTop();
+        int first=resultScroll.getFirstVisiblePosition();Track anchor=first>=0&&first<visibleRows.size()?shown.get(visibleRows.get(first)):null;int top=resultScroll.getChildCount()==0?0:resultScroll.getChildAt(0).getTop()-resultScroll.getPaddingTop();
         Set<String> selectedIds=new HashSet<>();for(Track track:selectedTracks())selectedIds.add(track.id);
         shown.clear();shown.addAll(tracks);sortLibrary();selected.clear();for(int i=0;i<shown.size();i++)if(selectedIds.contains(shown.get(i).id))selected.add(i);
         if(keepPosition&&restoreScroll<0){restoreScroll=Math.min(first,Math.max(0,shown.size()-1));restoreTop=top;if(anchor!=null)for(int i=0;i<shown.size();i++)if(shown.get(i).id.equals(anchor.id)&&shown.get(i).entryId.equals(anchor.entryId)){restoreScroll=i;break;}}
@@ -402,7 +411,7 @@ public final class MainActivity extends Activity {
         }
         updatePlayer();
     }
-    boolean addAllFooter(){return !queue()&&hasAudioRows;}
+    boolean addAllFooter(){return !queue()&&!loadingPage&&!partialLibrary&&hasAudioRows;}
     void buildResults(){
         resultScroll=new ListView(this);resultScroll.setBackground(Retro.bevel(Retro.LCD,true));resultScroll.setDivider(null);resultScroll.setPadding(dp(3),dp(3),dp(3),dp(3));resultScroll.setClipToPadding(true);
         resultAdapter=new BaseAdapter(){
