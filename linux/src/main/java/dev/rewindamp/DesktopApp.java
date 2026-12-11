@@ -126,7 +126,7 @@ final class DesktopApp {
         frame.setSize(930, 785);
         frame.setLocationByPlatform(true);
         JPanel content = new JPanel(new BorderLayout(0, 8));
-        content.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        content.setBorder(BorderFactory.createEmptyBorder(0, 6, 5, 6));
         content.setBackground(BG);
         status.setForeground(MUTED);
         status.setBorder(BorderFactory.createEmptyBorder(1, 3, 1, 3));
@@ -163,7 +163,7 @@ final class DesktopApp {
             this::signIn, this::demo);
         screen.add(signIn, "sign-in");
         screen.add(content, "player");
-        frame.setContentPane(screen);
+        frame.setContentPane(new DesktopWindow(frame, playerRail, screen));
         updateAccess();
         installShortcuts();
         frame.setVisible(true);
@@ -266,7 +266,6 @@ final class DesktopApp {
         deck.add(transport, BorderLayout.SOUTH);
         JPanel header = new JPanel(new BorderLayout(0, 4));
         header.setBorder(BorderFactory.createCompoundBorder(bevel(false), BorderFactory.createEmptyBorder(4, 6, 6, 6)));
-        header.add(playerRail, BorderLayout.NORTH);
         header.add(deck);
         return header;
     }

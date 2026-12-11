@@ -24,13 +24,15 @@ jobs:
       - name: Install Linux test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg pulseaudio pulseaudio-utils squashfs-tools zsync
+          sudo apt-get install -y ffmpeg pulseaudio pulseaudio-utils squashfs-tools zsync xvfb
       - name: Test with a disposable audio sink
         run: |
           pulseaudio --start --exit-idle-time=-1
           sink_module=$(pactl load-module module-null-sink sink_name=rewindamp_test)
           trap 'pactl unload-module "$sink_module"' EXIT
           PULSE_SINK=rewindamp_test ./scripts/integration-test.sh --linux
+      - name: Check skinned window controls
+        run: xvfb-run -a java -ea -cp 'linux/build/tests:linux/build/input/*' dev.rewindamp.DesktopWindowTest
       - name: Package Linux
         run: ./linux/build.sh --package
       - uses: actions/upload-artifact@v4

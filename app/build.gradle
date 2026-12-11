@@ -8,8 +8,8 @@ android {
         applicationId 'dev.rewindamp'
         minSdk 26
         targetSdk 35
-        versionCode 45
-        versionName '0.5.5'
+        versionCode 46
+        versionName '0.5.6'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     // CI injects the existing certificate; local builds retain the host's debug key.
