@@ -337,6 +337,10 @@ For a sideloaded build, Android Auto may hide the app until its **Unknown source
 option is enabled. Open Android Auto settings, tap the version/permission section ten times
 to enable developer mode, then use Developer settings in the overflow menu. See the
 [official Android Auto testing instructions](https://developer.android.com/training/cars/testing#unknown-sources).
+If Mixarr is missing, open the gear menu → **About Mixarr → Android Auto**. The local check
+shows the host version and whether Android finds the car service through ordinary and
+default-only searches. These results cannot confirm that the host lists the app.
+
 A physical car/head-unit test is still needed; development verification exercises Android's
 legacy car media browser and voice transport interface on an emulator.
 

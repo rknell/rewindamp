@@ -70,6 +70,9 @@ public class AutoIntegrationTest {
     @Test public void oneEntryBrowsesBothDecksAndUsesRasterBranding()throws Exception{
         fixture();enabled(true);Intent discover=new Intent("android.media.browse.MediaBrowserService").setPackage(context.getPackageName());
         var entries=context.getPackageManager().queryIntentServices(discover,0);assertEquals(1,entries.size());assertEquals(AutoPlaybackService.class.getName(),entries.get(0).serviceInfo.name);
+        assertTrue(CarDiscovery.visible(context,0));
+        assertTrue(CarDiscovery.visible(context,PackageManager.MATCH_DEFAULT_ONLY));
+        assertEquals("Mixarr",entries.get(0).loadLabel(context.getPackageManager()).toString());
         var icon=entries.get(0).loadIcon(context.getPackageManager());assertTrue(icon instanceof android.graphics.drawable.BitmapDrawable);assertTrue(icon.getIntrinsicWidth()>0);
         connectCar();var root=children("root");assertEquals(2,root.size());assertEquals("Music",root.get(0).getDescription().getTitle());assertEquals("Podcasts",root.get(1).getDescription().getTitle());
         var podcasts=children("podcast/podcasts");assertTrue(podcasts.stream().anyMatch(item->item.getMediaId().equals("podcast/inbox")));
