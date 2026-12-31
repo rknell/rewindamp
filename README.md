@@ -45,7 +45,7 @@ each account keeps its own subscriptions, listening positions and played or dism
 Podcast controls rewind 15 seconds or advance 30 seconds; playback speed, resume position,
 played/dismissed/reset actions and app-private phone downloads are separate from music.
 The clean Android application ID is `dev.rewindamp`. It installs separately from Jellyamp;
-old Jellyamp app data is not automatically migrated. Current source version is **0.5.9**.
+old Jellyamp app data is not automatically migrated. Current source version is **0.5.10**.
 Music and podcast decks share a horizontal metal destination wheel for Music / Podcasts /
 Queue, including their connection screens. Dragging highlights each newly selected
 destination in green and gives a haptic tick at every detent, like the vertical letter
@@ -74,7 +74,10 @@ that queue's order and selected show; All Shows interleaves shows by publication
 Unavailable audio is excluded until downloaded. Browsing a different show does not replace
 a playing queue; starting another episode creates a new queue from that view. Automatic
 completion marks the finished episode played. Queue, position and speed restore paused
-after a service restart. Tap an episode row to play or resume it. In-progress episodes show a small progress line and remaining time; the overflow menu retains played/reset, dismiss and phone-copy actions.
+after a service restart. Tap an episode row to play or resume it. In-progress episodes show a small progress line and remaining time.
+Long-press an episode or tap **⋯** on Android, or right-click it or press **Shift+F10** on Linux,
+to open **Episode actions**. Check the show, title and listening position before marking it
+played, dismissing it, resetting progress or managing downloads.
 
 Android's podcast media card shows **15 seconds back** and **30 seconds forward** next to Play/Pause.
 Regular Bluetooth/car next and previous controls seek forward 30 seconds and back 15 seconds

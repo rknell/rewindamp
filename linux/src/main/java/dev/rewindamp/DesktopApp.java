@@ -1145,19 +1145,89 @@ final class DesktopApp {
     private void episodeMenu(MouseEvent event) {
         JSONObject episode = episodes.list.getSelectedValue();
         if (podcasts == null || episode == null) return;
-        JPopupMenu menu = new JPopupMenu();
-        item(menu, "Play / resume", () -> playEpisode(episode));
-        item(menu, "Mark played", () -> mark(episode, "played"));
-        item(menu, "Dismiss from inbox", () -> mark(episode, "dismissed"));
-        item(menu, "Mark unplayed / reset position", () -> mark(episode, "reset"));
         String id = episode.optString("id");
-        if (episode.optBoolean("downloaded"))
-            item(menu, "Download / retry desktop copy", () -> { podcastDeck.downloads.enqueue(id); refreshDownloadLabels(); });
+        EpisodeActions info = new EpisodeActions(podcasts.episode(id));
+        JDialog dialog = new JDialog(frame, "Episode actions", true);
+        dialog.setUndecorated(true);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        JPanel panel = new JPanel(new BorderLayout(0, 6));
+        panel.setBorder(BorderFactory.createCompoundBorder(bevel(false), BorderFactory.createEmptyBorder(8, 10, 10, 10)));
+        JPanel header = new JPanel(new BorderLayout(8, 0));
+        header.add(new Rail("EPISODE ACTIONS"));
+        header.add(button("Close", dialog::dispose), BorderLayout.EAST);
+        panel.add(header, BorderLayout.NORTH);
+
+        JPanel display = new JPanel(new java.awt.GridLayout(0, 1, 0, 3));
+        display.setBackground(LCD);
+        display.setBorder(BorderFactory.createCompoundBorder(bevel(true), BorderFactory.createEmptyBorder(9, 12, 9, 12)));
+        if (!info.show.isBlank()) {
+            JLabel show = lcd(info.show, 13);
+            show.setForeground(INK);
+            display.add(show);
+        }
+        JLabel name = lcd(info.title, 16);
+        display.add(name);
+        JLabel state = lcd(info.status, 13);
+        state.setForeground(GOLD);
+        display.add(state);
+        panel.add(display);
+
+        JPanel body = new JPanel();
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        JPanel primary = new JPanel(new java.awt.GridLayout(1, 0, 6, 0));
+        if (playable(episode))
+            primary.add(episodeButton(dialog, info.playLabel, () -> playEpisode(episode)));
+        primary.add(episodeButton(dialog, "Mark played", () -> mark(episode, "played")));
+        body.add(primary);
+        JPanel listening = episodeGroup(body, "LISTENING");
+        episodeRow(listening, dialog, "Dismiss from inbox", () -> mark(episode, "dismissed"));
+        episodeRow(listening, dialog, "Mark unplayed / reset position", () -> mark(episode, "reset"));
+        JPanel downloads = episodeGroup(body, "DOWNLOADS");
+        if (episode.optBoolean("downloaded") && !podcastDeck.downloads.complete(id))
+            episodeRow(downloads, dialog, "Download / retry desktop copy", () -> {
+                podcastDeck.downloads.enqueue(id);
+                refreshDownloadLabels();
+            });
         if (!podcastDeck.downloads.label(id).isBlank())
-            item(menu, "Remove desktop copy", () -> removeCopies(podcastDeck, List.of(id)));
-        item(menu, "Download on server", () -> { if (confirm("Download episode on server?", episode.optString("title"))) archiveEpisode(episode); });
-        show(menu, event, episodes.list);
+            episodeRow(downloads, dialog, "Remove desktop copy", () -> removeCopies(podcastDeck, List.of(id)));
+        episodeRow(downloads, dialog, "Download on server", () -> {
+            if (confirm("Download episode on server?", info.title)) archiveEpisode(episode);
+        });
+        panel.add(body, BorderLayout.SOUTH);
+        dialog.setContentPane(panel);
+        dialog.getRootPane().registerKeyboardAction(e -> dialog.dispose(),
+            KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.pack();
+        dialog.setSize(410, dialog.getHeight());
+        dialog.setLocationRelativeTo(frame);
+        dialog.setVisible(true);
     }
+
+    private static JButton episodeButton(JDialog dialog, String label, Runnable action) {
+        return button(label, () -> { dialog.dispose(); action.run(); });
+    }
+
+    private static JPanel episodeGroup(JPanel body, String title) {
+        Rail rail = new Rail(title);
+        rail.setAlignmentX(Component.CENTER_ALIGNMENT);
+        rail.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+        body.add(rail);
+        JPanel rows = new JPanel(new java.awt.GridLayout(0, 1, 0, 1));
+        rows.setBorder(bevel(true));
+        body.add(rows);
+        return rows;
+    }
+
+    private static void episodeRow(JPanel group, JDialog dialog, String label, Runnable action) {
+        JButton row = new JButton(label);
+        row.setHorizontalAlignment(SwingConstants.LEFT);
+        row.setBackground(BG);
+        row.setForeground(INK);
+        row.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        row.addActionListener(e -> { dialog.dispose(); action.run(); });
+        group.add(row);
+    }
+
 
     private void mark(JSONObject episode, String action) {
         PodcastState connection = podcasts;

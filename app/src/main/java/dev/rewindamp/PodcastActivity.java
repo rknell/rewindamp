@@ -196,7 +196,117 @@ public final class PodcastActivity extends Activity {
             handler.post(()->{if(destroyed||connection!=library||player==null)return;buildingQueue=false;JSONObject local=connection.episode(id);long start=local.optString("state").equals("played")?0:(long)(local.optDouble("position")*1000);player.setMediaItems(queue,index,start);player.prepare();player.play();update();say("Queue ready · "+(selectedFeed==null?"all shows":"selected show")+" · "+(oldest?"oldest first":"newest first")+" · saved episodes only");});
         }catch(Exception e){handler.post(()->{if(destroyed||connection!=library)return;buildingQueue=false;say("Could not build queue · retry when connected");});}});
     }
-    void episodeMenu(JSONObject episode){new AlertDialog.Builder(this).setTitle(episode.optString("title")).setItems(new String[]{"Resume episode","Mark played","Dismiss from inbox","Mark unplayed / reset position",library.download(episode.optString("id"))!=null&&library.download(episode.optString("id")).state==androidx.media3.exoplayer.offline.Download.STATE_FAILED?"Retry phone download":"Download copy to phone","Remove copy from phone","Download on server"},(d,i)->{switch(i){case 0->play(episode);case 1->mark(episode,"played");case 2->mark(episode,"dismissed");case 3->mark(episode,"reset");case 4->{try{if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},12);library.download(episode);say("Phone download queued · open PHONE to check");}catch(Exception e){say("Wait for the server to finish downloading this episode first");}}case 5->new AlertDialog.Builder(this).setTitle("Remove phone copy?").setMessage("Listening history and the server archive are retained.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(dd,w)->{library.remove(episode.optString("id"));say("Phone copy removal queued");}).show();case 6->request(connection->{connection.api.request("/api/episodes/"+episode.getString("id")+"/download",new JSONObject());return "Server download queued";});}}).show();}
+    private android.app.Dialog episodePanel;
+
+    void episodeMenu(JSONObject episode) {
+        String id = episode.optString("id");
+        EpisodeActions info = new EpisodeActions(library.episode(id));
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        episodePanel = dialog;
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.setOnDismissListener(d -> { if (episodePanel == d) episodePanel = null; });
+        LinearLayout panel = column();
+        panel.setBackground(Retro.bevel(Retro.PANEL, false));
+        panel.setPadding(dp(10), dp(4), dp(10), dp(6));
+        LinearLayout header = row();
+        weighted(header, new Retro.Rail(this, "EPISODE ACTIONS"), 32);
+        header.addView(Retro.action(this, "CLOSE", dialog::dismiss));
+        panel.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout body = column();
+        scroll.addView(body);
+        panel.addView(scroll);
+        LinearLayout display = column();
+        display.setBackground(Retro.bevel(Retro.LCD, true));
+        display.setPadding(dp(12), dp(10), dp(12), dp(10));
+        if (!info.show.isBlank()) {
+            TextView show = text(info.show, 12, Retro.WHITE);
+            show.setSingleLine();
+            show.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            display.addView(show);
+        }
+        TextView name = text(info.title, 16, Retro.GREEN);
+        name.setMaxLines(3);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setPadding(0, dp(4), 0, dp(6));
+        display.addView(name);
+        display.addView(text(info.status, 12, Retro.GOLD));
+        body.addView(display);
+
+        if (episode.optBoolean("downloaded") || library.complete(id)) {
+            LinearLayout actions = row();
+            primary(actions, info.playLabel, dialog, () -> play(episode));
+            primary(actions, "Mark played", dialog, () -> mark(episode, "played"));
+            body.addView(actions);
+        } else {
+            primary(body, "Mark played", dialog, () -> mark(episode, "played"));
+        }
+        LinearLayout listening = actionGroup(body, "LISTENING");
+        actionRow(listening, "Dismiss from inbox", dialog, () -> mark(episode, "dismissed"));
+        actionRow(listening, "Mark unplayed / reset position", dialog, () -> mark(episode, "reset"));
+
+        LinearLayout downloads = actionGroup(body, "DOWNLOADS");
+        var copy = library.download(id);
+        if (!library.complete(id) && episode.optBoolean("downloaded")) {
+            boolean failed = copy != null && copy.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED;
+            actionRow(downloads, failed ? "Retry phone download" : "Download copy to phone", dialog, () -> downloadEpisode(episode));
+        }
+        if (copy != null) actionRow(downloads, "Remove copy from phone", dialog, () ->
+            new AlertDialog.Builder(this).setTitle("Remove phone copy?")
+                .setMessage("Listening history and the server archive are retained.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d,w) -> {
+                    library.remove(id);
+                    say("Phone copy removal queued");
+                }).show());
+        actionRow(downloads, "Download on server", dialog, () -> request(connection -> {
+            connection.api.request("/api/episodes/" + id + "/download", new JSONObject());
+            return "Server download queued";
+        }));
+
+        dialog.setContentView(panel);
+        android.view.Window window = dialog.getWindow();
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        window.setLayout(Math.min(dp(420), root.getWidth() - dp(24)), -2);
+        dialog.show();
+    }
+
+    private void primary(LinearLayout parent, String label, android.app.Dialog dialog, Runnable action) {
+        Button control = button(label, () -> { dialog.dismiss(); action.run(); });
+        control.setTextSize(14);
+        if (parent.getOrientation() == LinearLayout.HORIZONTAL) weighted(parent, control, 50);
+        else parent.addView(control, new LinearLayout.LayoutParams(-1, dp(50)));
+    }
+
+    private LinearLayout actionGroup(LinearLayout body, String title) {
+        body.addView(new Retro.Rail(this, title), new LinearLayout.LayoutParams(-1, dp(28)));
+        LinearLayout group = column();
+        group.setBackground(Retro.bevel(Retro.BG, true));
+        group.setPadding(dp(2), dp(2), dp(2), dp(2));
+        body.addView(group);
+        return group;
+    }
+
+    private void actionRow(LinearLayout group, String label, android.app.Dialog dialog, Runnable action) {
+        if (group.getChildCount() > 0) Retro.divider(group);
+        TextView control = Retro.action(this, label, () -> { dialog.dismiss(); action.run(); });
+        control.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        control.setTextSize(15);
+        control.setTextColor(Retro.WHITE);
+        group.addView(control);
+    }
+
+    private void downloadEpisode(JSONObject episode) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 12);
+            library.download(episode);
+            say("Phone download queued · open PHONE to check");
+        } catch (Exception e) {
+            say("Wait for the server to finish downloading this episode first");
+        }
+    }
     void mark(JSONObject episode,String action){String id=episode.optString("id");if(id.isBlank())return;long position=(long)(library.episode(id).optDouble("position")*1000);if(player!=null&&player.getCurrentMediaItem()!=null&&player.getCurrentMediaItem().mediaId.equals(id)){player.pause();position=Math.max(0,player.getCurrentPosition());if(action.equals("reset"))player.seekTo(0);}library.event(id,position,action);io.execute(library::sync);updateMarkedRow(id);}
     void updateMarkedRow(String id){
         View item=rows.findViewWithTag(id);if(item==null)return;
@@ -264,5 +374,5 @@ public final class PodcastActivity extends Activity {
         }
         PodcastSession.clear(this);api=null;library=null;clock=null;feed=null;pendingFeedId=null;feedIds.clear();episodes.clear();downloadLabels.clear();loading=false;buildingQueue=false;phone=false;inbox=true;connectScreen();}
     void say(String value){if(status!=null)status.setText(value);}
-    @Override protected void onDestroy(){destroyed=true;handler.removeCallbacksAndMessages(null);if(future!=null)MediaController.releaseFuture(future);io.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;if(episodePanel!=null)episodePanel.dismiss();handler.removeCallbacksAndMessages(null);if(future!=null)MediaController.releaseFuture(future);io.shutdown();super.onDestroy();}
 }

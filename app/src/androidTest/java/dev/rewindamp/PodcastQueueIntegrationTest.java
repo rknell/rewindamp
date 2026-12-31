@@ -64,7 +64,20 @@ public class PodcastQueueIntegrationTest {
             restored.render();
         });instrumentation.waitForIdleSync();
         android.widget.ScrollView scroll=(android.widget.ScrollView)rows.getParent();int[] offset={0};View[] retained={null};
-        main(()->{View target=rows.findViewWithTag(selected.optString("id"));scroll.scrollTo(0,target.getTop()-20);offset[0]=scroll.getScrollY();retained[0]=rows.findViewWithTag("scroll-fixture-21");restored.mark(selected,"played");});
+        main(()->{View target=rows.findViewWithTag(selected.optString("id"));scroll.scrollTo(0,target.getTop()-20);offset[0]=scroll.getScrollY();retained[0]=rows.findViewWithTag("scroll-fixture-21");assertTrue(target.performLongClick());});
+        instrumentation.waitForIdleSync();
+        var panelField=PodcastActivity.class.getDeclaredField("episodePanel");
+        panelField.setAccessible(true);
+        android.app.Dialog panel=(android.app.Dialog)panelField.get(restored);
+        assertNotNull(panel);
+        main(()->{
+            View content=panel.getWindow().getDecorView();
+            assertNotNull(helpers.find(content,"Queue newest"));
+            assertNotNull(helpers.find(content,"Dismiss from inbox"));
+            assertNotNull(helpers.find(content,"Download on server"));
+            helpers.find(content,"Mark played").performClick();
+            assertFalse(panel.isShowing());
+        });
         instrumentation.waitForIdleSync();
         main(()->{assertTrue("Fixture scrolled away from the top",offset[0]>0);assertNull(rows.findViewWithTag(selected.optString("id")));assertSame("Other rows are retained",retained[0],rows.findViewWithTag("scroll-fixture-21"));assertEquals(offset[0],scroll.getScrollY());restored.finish();launcher.finish();});
     }
