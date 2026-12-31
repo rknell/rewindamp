@@ -40,6 +40,7 @@ case "${1:-}" in
         stage=$(mktemp -d "$out/package.XXXXXXXX")
         trap 'rm -rf "$stage"' EXIT
         jpackage --type app-image --name Mixarr --app-version "$version" --input "$out/input" --dest "$stage/image" \
+            --java-options "-Xms16m" --java-options "-XX:MinHeapFreeRatio=20" --java-options "-XX:MaxHeapFreeRatio=40" \
             --icon "$icon" --main-jar rewindamp.jar --main-class dev.rewindamp.DesktopApp --add-modules java.desktop,jdk.httpserver,jdk.crypto.ec
         root="$stage/Rewindamp.AppDir"
         mv "$stage/image/Mixarr" "$root"

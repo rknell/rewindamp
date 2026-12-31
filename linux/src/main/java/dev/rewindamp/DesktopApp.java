@@ -8,6 +8,7 @@ import java.awt.GraphicsEnvironment;
 import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
 import java.awt.event.*;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
@@ -1737,9 +1738,24 @@ final class DesktopApp {
             bytes = api.image(track);
             deck.store.artwork(track, bytes);
         }
+        return thumbnail(bytes, size);
+    }
+
+    static ImageIcon thumbnail(byte[] bytes, int size) {
         if (bytes.length == 0) return new ImageIcon();
         ImageIcon original = new ImageIcon(bytes);
-        return original.getIconWidth() > 0 ? new ImageIcon(original.getImage().getScaledInstance(size, size, java.awt.Image.SCALE_SMOOTH)) : new ImageIcon();
+        if (original.getIconWidth() <= 0) return new ImageIcon();
+        // A scaled ToolkitImage can retain the original image producer in the row cache.
+        BufferedImage copy = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        var graphics = copy.createGraphics();
+        try {
+            graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            graphics.drawImage(original.getImage(), 0, 0, size, size, null);
+        } finally {
+            graphics.dispose();
+            original.getImage().flush();
+        }
+        return new ImageIcon(copy);
     }
 
     private void mediaCommand(String action, long position) {

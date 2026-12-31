@@ -90,7 +90,7 @@ final class DesktopAudio implements AutoCloseable {
             try {
                 if (active != this) return;
                 sink = new ProcessBuilder("pacat", "--playback", "--raw", "--format=s16le", "--rate=" + RATE,
-                    "--channels=" + CHANNELS, "--latency-msec=70", "--client-name=Rewindamp", "--stream-name=Rewindamp")
+                    "--channels=" + CHANNELS, "--latency-msec=150", "--client-name=Rewindamp", "--stream-name=Rewindamp")
                     .redirectError(ProcessBuilder.Redirect.DISCARD).start();
                 decoder = new Decoder(item, position, rate);
                 try (OutputStream output = sink.getOutputStream()) {
@@ -228,7 +228,8 @@ final class DesktopAudio implements AutoCloseable {
         final Process process;
         final MediaSource.Relay.Route stream;
         final boolean local;
-        final ArrayBlockingQueue<byte[]> buffer = new ArrayBlockingQueue<>(16);
+        static final int QUEUED_BLOCKS = 16;
+        final ArrayBlockingQueue<byte[]> buffer = new ArrayBlockingQueue<>(QUEUED_BLOCKS);
         final Thread reader;
         volatile boolean failed;
         long frames;
@@ -275,8 +276,22 @@ final class DesktopAudio implements AutoCloseable {
 
         private void decode() {
             try (var pcm = process.getInputStream()) {
-                byte[] data;
-                while ((data = pcm.readNBytes(BLOCK)).length > 0) buffer.put(data);
+                // FIFO with one writer and one consumer. In addition to the queued
+                // blocks, reserve one being filled and one still in use by the mixer
+                // or sink. Each take/poll releases the previous block of this decoder.
+                byte[][] blocks = new byte[QUEUED_BLOCKS + 2][BLOCK];
+                int index = 0;
+                while (true) {
+                    byte[] data = blocks[index];
+                    int length = pcm.readNBytes(data, 0, BLOCK);
+                    if (length == 0) break;
+                    if (length < BLOCK) {
+                        buffer.put(java.util.Arrays.copyOf(data, length));
+                        break;
+                    }
+                    buffer.put(data);
+                    index = (index + 1) % blocks.length;
+                }
                 failed = process.waitFor() != 0;
                 buffer.put(END);
             } catch (IOException e) {

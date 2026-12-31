@@ -28,6 +28,7 @@ public final class DesktopIntegrationTest {
         try {
             testDsp();
             testSkin();
+            testThumbnail();
             testShortcutFocus();
             testSignInForm();
             testChapters();
@@ -569,6 +570,20 @@ public final class DesktopIntegrationTest {
         } catch (IllegalArgumentException expected) {}
     }
 
+    private static void testThumbnail() throws IOException {
+        var source = new java.awt.image.BufferedImage(400, 400, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var graphics = source.createGraphics();
+        graphics.setColor(java.awt.Color.RED);
+        graphics.fillRect(0, 0, 200, 400);
+        graphics.dispose();
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(source, "png", bytes);
+        var thumbnail = (java.awt.image.BufferedImage) DesktopApp.thumbnail(bytes.toByteArray(), 34).getImage();
+        assert thumbnail.getWidth() == 34 && thumbnail.getHeight() == 34;
+        assert thumbnail.getRGB(5, 5) == java.awt.Color.RED.getRGB() && thumbnail.getRGB(30, 5) == 0;
+        assert DesktopApp.thumbnail(new byte[0], 34).getImage() == null;
+    }
+
     private static void testAudio(Path temp) throws Exception {
         Path tone = temp.resolve("synthetic.flac");
         Process ffmpeg = new ProcessBuilder("ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
@@ -607,6 +622,9 @@ public final class DesktopIntegrationTest {
             DesktopAudio.Boundary transition = events.poll(8, TimeUnit.SECONDS);
             assert transition != null && transition.error() == null : transition;
             assert transition.successor().equals(second) && transition.finalPosition() >= 1950 && transition.finalPosition() < 3000 : transition;
+            // Let both decoders cycle through their buffers throughout the overlap.
+            DesktopAudio.Boundary faded = events.poll(8, TimeUnit.SECONDS);
+            assert faded != null && faded.complete() && faded.item().equals(second) && faded.finalPosition() == 3000 : faded;
             engine.stop();
             assert engine.position() == 0 && java.util.Arrays.equals(engine.spectrum, new float[28]);
             engine.visible = false;
