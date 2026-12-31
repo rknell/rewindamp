@@ -14,8 +14,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 
-record MediaSource(String url, String authorization, Path offline) {
+record MediaSource(String url, String authorization, Path offline, SessionGuard session) {
+    MediaSource(String url, String authorization, Path offline) {
+        this(url, authorization, offline, new SessionGuard());
+    }
+
     HttpURLConnection open(String range) throws IOException {
+        session.check();
         HttpURLConnection connection = (HttpURLConnection)URI.create(url).toURL().openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(8000);
@@ -88,7 +93,7 @@ record MediaSource(String url, String authorization, Path offline) {
                 try {
                     int code;
                     try {
-                        code = upstream.getResponseCode();
+                        code = route.source.session.observe(upstream.getResponseCode());
                     } catch (IOException e) {
                         route.interrupted = true;
                         throw e;

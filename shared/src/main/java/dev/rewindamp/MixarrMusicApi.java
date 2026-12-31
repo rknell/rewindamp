@@ -54,8 +54,10 @@ final class MixarrMusicApi extends JellyfinApi {
     }
 
     PodcastApi podcast() {
-        return new PodcastApi(server,token,userId,true,migrationValue("podcast","server",server),
+        PodcastApi client = new PodcastApi(server,token,userId,true,migrationValue("podcast","server",server),
             migrationValue("podcast","account",userId));
+        client.session = session;
+        return client;
     }
 
     MixarrApi acquisition() { return MixarrApi.forDevice(this); }

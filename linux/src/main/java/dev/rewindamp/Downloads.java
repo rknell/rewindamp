@@ -147,8 +147,9 @@ final class Downloads implements AutoCloseable {
             try {
                 temp = Files.createTempFile(store.directory.toPath(), ".download-", ".part",
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-                connection = source.apply(id).open(null);
-                if (cancelled || connection.getResponseCode() != 200) throw new IOException("Download unavailable");
+                MediaSource media = source.apply(id);
+                connection = media.open(null);
+                if (cancelled || media.session().observe(connection.getResponseCode()) != 200) throw new IOException("Download unavailable");
                 long total = connection.getContentLengthLong();
                 long copied = 0;
                 try (var input = connection.getInputStream(); var output = Files.newOutputStream(temp)) {

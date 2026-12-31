@@ -35,6 +35,7 @@ public final class DesktopIntegrationTest {
             testMixarrSignInErrors();
             testMusicProgress();
             testLargeLibraryTransfer();
+            testExpiredSession(temp);
             testFixture(temp);
             testAudio(temp);
             if (List.of(args).contains("--mixarr-fixture")) testUnifiedMixarr(temp);
@@ -45,6 +46,45 @@ public final class DesktopIntegrationTest {
                 for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(file);
             }
         }
+    }
+
+    private static void testExpiredSession(Path temp) throws Exception {
+        AtomicInteger requests = new AtomicInteger(), prompts = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requests.incrementAndGet();
+            exchange.sendResponseHeaders(401, -1);
+            exchange.close();
+        });
+        server.start();
+        try (var relay = new MediaSource.Relay()) {
+            String address = "http://127.0.0.1:" + server.getAddress().getPort();
+            JSONObject saved = new JSONObject().put("mixarr", true).put("server", address)
+                .put("token", "fixture").put("user", "1");
+            var music = (MixarrMusicApi) MixarrMusicApi.restore(saved, "Linux");
+            music.session.onExpired(prompts::incrementAndGet);
+            var podcasts = music.podcast();
+            var activity = music.acquisition();
+            DesktopStore store = new DesktopStore(temp, address, "1");
+            PlaybackReporter reporter = new PlaybackReporter(music, store);
+            reporter.update(ID, true, 500, true, 0.5f);
+            reporter.sync();
+            reporter.sync();
+            assert store.read("playback-outbox").getJSONArray("events").length() == 1;
+            try { podcasts.request("/api/feeds", null); throw new AssertionError(); } catch (IOException expected) {}
+            try { activity.request("/api/v1/dashboard", null); throw new AssertionError(); } catch (IOException expected) {}
+            assert requests.get() == 1 && prompts.get() == 1;
+
+            var fresh = MixarrMusicApi.restore(saved, "Linux");
+            fresh.session.onExpired(prompts::incrementAndGet);
+            fresh.session.observe(503);
+            fresh.session.observe(403);
+            var source = new MediaSource(address + "/audio", fresh.authorization(), null, fresh.session);
+            var connection = (HttpURLConnection) URI.create(relay.add(source).url).toURL().openConnection();
+            try { assert connection.getResponseCode() == 401; } finally { connection.disconnect(); }
+            try { source.open(null); throw new AssertionError(); } catch (IOException expected) {}
+            assert requests.get() == 2 && prompts.get() == 2;
+        } finally { server.stop(0); }
     }
 
     private static void testUnifiedMixarr(Path temp) throws Exception {

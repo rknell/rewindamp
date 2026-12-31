@@ -103,11 +103,14 @@ final class DesktopApp {
         @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, ImageIcon> eldest) { return size() > 200; }
     };
 
+    private final Callable<Boolean> clearSession;
+
     DesktopApp(Path data) throws Exception {
-        this(data, () -> DesktopSecrets.load("jellyfin"));
+        this(data, () -> DesktopSecrets.load("jellyfin"), () -> DesktopSecrets.clear("jellyfin"));
     }
 
-    DesktopApp(Path data, Callable<JSONObject> savedSession) throws Exception {
+    DesktopApp(Path data, Callable<JSONObject> savedSession, Callable<Boolean> clearSession) throws Exception {
+        this.clearSession = clearSession;
         this.data = data;
         preferences = new DesktopStore(data, "desktop", "settings");
         player = new DesktopPlayer(preferences, this::playerChanged, this::say);
@@ -407,7 +410,7 @@ final class DesktopApp {
                 connectingMusic = true;
                 updateAccess();
                 async(() -> {
-                    boolean cleared = DesktopSecrets.clear("jellyfin");
+                    boolean cleared = clearSession.call();
                     try { old.request("POST", "/Sessions/Logout", null); } catch (Exception ignored) {}
                     return cleared;
                 }, cleared -> {
@@ -459,12 +462,33 @@ final class DesktopApp {
         updateAccess();
     }
 
+    private void sessionExpired(JellyfinApi rejected) {
+        if (jellyfin != rejected) return;
+        connectingMusic = true;
+        clearMusic();
+        clearPodcasts();
+        networkTimer.stop();
+        signIn.server.setText(rejected.server);
+        showWindow();
+        say("Session expired. Please sign in again.");
+        // Finish removing the old token before a new sign-in can save its replacement.
+        async(clearSession, this::finishExpiry, error -> finishExpiry(false));
+    }
+
+    private void finishExpiry(boolean cleared) {
+        connectingMusic = false;
+        updateAccess();
+        say(cleared ? "Session expired. Please sign in again."
+            : "Could not clear the expired session from the keyring. Please sign in again.");
+    }
+
     private void installMusic(JellyfinApi api) {
+        api.session.onExpired(() -> SwingUtilities.invokeLater(() -> sessionExpired(api)));
         jellyfin = api;
         demo = false;
         DesktopStore store = new DesktopStore(data, api.storageServer(), api.storageUser());
-        Downloads downloads = new Downloads(store, id -> new MediaSource(api.downloadUrl(blankTrack(id)), api.authorization(), null));
-        musicDeck = new DesktopPlayer.Deck(store, track -> new MediaSource(api.stream(track), api.authorization(), downloads.file(track.id)),
+        Downloads downloads = new Downloads(store, id -> new MediaSource(api.downloadUrl(blankTrack(id)), api.authorization(), null, api.session));
+        musicDeck = new DesktopPlayer.Deck(store, track -> new MediaSource(api.stream(track), api.authorization(), downloads.file(track.id), api.session),
             null, new PlaybackReporter(api, store), downloads);
         musicConnection.setText("Sign out of Mixarr");
         rememberAddress("mixarr", api.server);
@@ -509,9 +533,9 @@ final class DesktopApp {
     private void installPodcasts(PodcastApi api) {
         DesktopStore store = new DesktopStore(data, api.storageServer, api.storageAccount());
         podcasts = new PodcastState(api, store);
-        Downloads downloads = new Downloads(store, id -> new MediaSource(api.audio(id), api.authorization(), null));
+        Downloads downloads = new Downloads(store, id -> new MediaSource(api.audio(id), api.authorization(), null, api.session));
         downloads.networkAllowed(false);
-        podcastDeck = new DesktopPlayer.Deck(store, track -> new MediaSource(api.audio(track.id), api.authorization(), downloads.file(track.id)),
+        podcastDeck = new DesktopPlayer.Deck(store, track -> new MediaSource(api.audio(track.id), api.authorization(), downloads.file(track.id), api.session),
             podcasts, null, downloads);
         player.autoDownloads = Math.max(0, Math.min(5, store.read("podcast-preferences").optInt("auto_downloads")));
         podcastConnection.setText("Sign out of Mixarr");

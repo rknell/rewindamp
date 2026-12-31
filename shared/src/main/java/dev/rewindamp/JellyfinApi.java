@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 class JellyfinApi {
+    final SessionGuard session = new SessionGuard();
     final String server, token, userId, deviceId;
     private final String device;
     private final ThreadLocal<TransferObserver> libraryTransfer = new ThreadLocal<>();
@@ -58,6 +59,7 @@ class JellyfinApi {
     }
     JSONObject request(String method, String path, JSONObject body) throws Exception {
         String service = this instanceof MixarrMusicApi ? "Mixarr" : "Jellyfin";
+        session.check();
         HttpURLConnection connection = (HttpURLConnection) new URL(server + path).openConnection();
         connection.setConnectTimeout(15000); connection.setReadTimeout(20000);
         connection.setInstanceFollowRedirects(false); // Never forward credentials to a redirected host.
@@ -73,7 +75,7 @@ class JellyfinApi {
             TransferObserver observer = libraryTransfer.get();
             int batch = observer == null ? 0 : ++observer.batch;
             if (observer != null) observer.listener.accept(new LibraryTransfer(batch, 0, -1));
-            int code = connection.getResponseCode();
+            int code = session.observe(connection.getResponseCode());
             if (code < 200 || code >= 300) {
                 if (code == 401) throw new IOException("Sign-in expired or credentials incorrect. Reconnect in Settings.");
                 if (code == 403) throw new IOException("Your " + service + " account does not have permission for this action.");
@@ -249,8 +251,9 @@ class JellyfinApi {
     String imageUrl(Track track){return track.imageId.isBlank()?"":server+"/Items/"+track.imageId+"/Images/Primary?MaxWidth=400&Quality=85&Tag="+UrlEncoding.encode(track.imageTag);}
     byte[] image(Track track)throws Exception{
         String url=imageUrl(track);if(url.isBlank())return new byte[0];
+        session.check();
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestProperty("Authorization",authorization());
-        try{if(c.getResponseCode()!=200)return new byte[0];try(var input=c.getInputStream();var out=new java.io.ByteArrayOutputStream()){
+        try{if(session.observe(c.getResponseCode())!=200)return new byte[0];try(var input=c.getInputStream();var out=new java.io.ByteArrayOutputStream()){
             byte[] buffer=new byte[8192];int n;while((n=input.read(buffer))!=-1){if(out.size()+n>3000000)throw new IOException("Artwork too large");out.write(buffer,0,n);}return out.toByteArray();
         }}finally{c.disconnect();}
     }

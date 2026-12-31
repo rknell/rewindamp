@@ -17,7 +17,7 @@ public final class DesktopStartupTest {
         try {
             AtomicReference<DesktopApp> app = new AtomicReference<>();
             SwingUtilities.invokeAndWait(() -> {
-                try { DesktopTheme.apply(); app.set(new DesktopApp(temp, JSONObject::new)); }
+                try { DesktopTheme.apply(); app.set(new DesktopApp(temp, JSONObject::new, () -> true)); }
                 catch (Exception e) { throw new RuntimeException(e); }
             });
             waitFor(() -> !get(app.get(), "restoring", Boolean.class));
@@ -91,6 +91,11 @@ public final class DesktopStartupTest {
         var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
         server.createContext("/", exchange -> {
+            if (exchange.getRequestURI().getPath().equals("/expired")) {
+                exchange.sendResponseHeaders(401, -1);
+                exchange.close();
+                return;
+            }
             org.json.JSONArray items = new org.json.JSONArray();
             if (exchange.getRequestURI().getPath().equals("/api/v1/music/tracks")) {
                 int offset = Integer.parseInt(exchange.getRequestURI().getQuery().split("offset=")[1].split("&")[0]);
@@ -131,6 +136,18 @@ public final class DesktopStartupTest {
             SwingUtilities.invokeAndWait(() -> {
                 assert get(app, "musicDeck", DesktopPlayer.Deck.class).store.cachedTracks("catalog:Tracks::").size() == 225;
                 assert !get(app, "libraryProgressPanel", JPanel.class).isShowing();
+            });
+            JellyfinApi api = get(app, "jellyfin", JellyfinApi.class);
+            SwingUtilities.invokeAndWait(() -> get(app, "frame", JFrame.class).setVisible(false));
+            try { api.request("GET", "/expired", null); throw new AssertionError(); }
+            catch (java.io.IOException expected) {}
+            waitFor(() -> get(app, "musicDeck", DesktopPlayer.Deck.class) == null
+                && !get(app, "connectingMusic", Boolean.class));
+            check(app, false);
+            SwingUtilities.invokeAndWait(() -> {
+                assert get(app, "signIn", DesktopSignIn.class).submit.isEnabled();
+                assert get(app, "status", JLabel.class).getText().contains("Please sign in again");
+                assert get(app, "podcastDeck", DesktopPlayer.Deck.class) == null;
             });
         } finally { allowRemaining.countDown(); server.stop(0); }
     }

@@ -13,6 +13,7 @@ import java.security.MessageDigest;
 
 /** Mixarr's own cookie + CSRF session. Jellyfin credentials never leave Jellyfin. */
 final class MixarrApi {
+    SessionGuard session = new SessionGuard();
     final String server, user;
     private String cookie, csrf;
     private String bearer = "";
@@ -26,6 +27,7 @@ final class MixarrApi {
     static MixarrApi forDevice(MixarrMusicApi device){
         MixarrApi client=new MixarrApi(device.server,"","",device.userId);
         client.bearer=device.token;
+        client.session=device.session;
         return client;
     }
     static MixarrApi login(String address,String username,String password)throws Exception {
@@ -58,6 +60,7 @@ final class MixarrApi {
         };}
     }
     Object request(String path,JSONObject body)throws Exception {
+        session.check();
         HttpURLConnection c=(HttpURLConnection)new URL(server+path).openConnection();
         c.setConnectTimeout(15000);c.setReadTimeout(path.startsWith("/api/v1/youtube-imports")&&body!=null?210000:25000);c.setInstanceFollowRedirects(false);
         c.setRequestProperty("Accept","application/json");
@@ -66,7 +69,7 @@ final class MixarrApi {
         if(!csrf.isEmpty())c.setRequestProperty("X-CSRF-Token",csrf);
         try {
             if(body!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");try(var out=c.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}}
-            int code=c.getResponseCode();if(code<200||code>=300){
+            int code=session.observe(c.getResponseCode());if(code<200||code>=300){
                 String detail="";
                 if(code==409)try(var in=c.getErrorStream()){
                     if(in!=null){var out=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[1024];int n;while((n=in.read(buffer))!=-1&&out.size()<8192)out.write(buffer,0,n);detail=new JSONObject(out.toString(StandardCharsets.UTF_8.name())).optString("detail");}
