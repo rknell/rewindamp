@@ -45,7 +45,7 @@ each account keeps its own subscriptions, listening positions and played or dism
 Podcast controls rewind 15 seconds or advance 30 seconds; playback speed, resume position,
 played/dismissed/reset actions and app-private phone downloads are separate from music.
 The clean Android application ID is `dev.rewindamp`. It installs separately from Jellyamp;
-old Jellyamp app data is not automatically migrated. Current source version is **0.5.10**.
+old Jellyamp app data is not automatically migrated. Current source version is **0.5.11**.
 Music and podcast decks share a horizontal metal destination wheel for Music / Podcasts /
 Queue, including their connection screens. Dragging highlights each newly selected
 destination in green and gives a haptic tick at every detent, like the vertical letter
@@ -179,7 +179,9 @@ of the list for an explicit refresh; saved rows remain usable if the server is o
 Pulling the letter wheel only turns the wheel.
 
 Create private playlists, rename them, duplicate them, add multiple tracks, drag to reorder,
-and remove entries with undo. Hold a track and choose **Select multiple tracks** for multi-selection. Bulk actions
+and remove entries with undo. Hold a track on Android or right-click it on Linux (Shift+F10 also works) to open **Track actions**.
+The display shows artist, title, duration and album. Play now and Play next keep the rest of the queue.
+Choose **Select multiple tracks** on Android for multi-selection. Bulk actions
 include queueing, adding to a playlist, downloading and removing queue/playlist entries.
 Edits sync immediately and use the Mixarr user's existing permissions. Exact playlist-entry
 IDs distinguish entries; Mixarr keeps repeated tracks as distinct playlist entries.

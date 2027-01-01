@@ -72,6 +72,19 @@ public class LibraryUxIntegrationTest {
             b.start();b.ready(226);
             h.main(()->b.activity.open(new Track("fixture-playlist","Fixture playlist","","","Playlist","",0)));b.ready(226);
             List<Track> expected=h.read(()->{List<Track> tracks=new ArrayList<>();for(int i=0;i<225;i++)tracks.add((Track)b.list().getAdapter().getItem(i));return tracks;});
+            h.main(()->assertTrue(b.list().getChildAt(0).performLongClick()));
+            h.instrumentation.waitForIdleSync();
+            h.main(()->{
+                ActionPanel panel=b.activity.trackPanel;
+                assertTrue(panel.isShowing());
+                View actions=panel.getWindow().getDecorView();
+                assertNotNull(h.lastText(actions,expected.get(0).name));
+                assertNotNull(h.lastText(actions,"Play next"));
+                assertNotNull(h.lastText(actions,"Remove from playlist"));
+                assertNull(h.lastText(actions,"Remove from queue"));
+                h.lastText(actions,"CLOSE").performClick();
+                assertFalse(panel.isShowing());
+            });
             h.main(()->{b.activity.enqueue(List.of(expected.get(4)));b.controller.pause();});
             h.await(()->h.read(()->b.controller.getMediaItemCount()==1),5);
             assertEquals(0,(int)h.read(()->b.list().getFirstVisiblePosition()));assertNull(h.read(()->h.lastText(b.content(),"ADD ALL")));

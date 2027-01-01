@@ -46,6 +46,19 @@ public final class DesktopWindowTest {
                 assert closed[0] && frame.isDisplayable() : "Close uses the existing playback/tray close policy";
                 assert button(shell, "Minimize window") != null;
                 assert button(shell, "Maximize or restore window") != null;
+                Track track = new Track("sample", "Night signal", "Studio", "After dark", "Audio", "", 186000);
+                assert track.actionDetails().equals("3:06  ·  After dark");
+                DesktopActions actions = new DesktopActions(frame, "TRACK ACTIONS", track.artist, track.name, track.actionDetails());
+                boolean[] queued = {false};
+                actions.primary("Play next", () -> queued[0] = true);
+                actions.group("LIBRARY");
+                actions.row("Add to playlist", () -> { throw new AssertionError("Wrong action"); });
+                SwingUtilities.invokeLater(() -> {
+                    try { button(actions, "Play next").doClick(); }
+                    finally { actions.dispose(); }
+                });
+                actions.open();
+                assert queued[0] && !actions.isShowing();
                 if (args.length > 0) {
                     frame.setBounds(100, 100, 780, 250);
                     frame.validate();

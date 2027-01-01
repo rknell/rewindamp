@@ -479,27 +479,61 @@ public final class MainActivity extends Activity {
         if(queue()){if(player!=null){player.moveMediaItem(from,to);load(false);}return;}
         String id=parent;Track track=shown.get(from);mutate(()->{api.move(id,track,to);return null;},()->{setUndo(()->mutate(()->{api.move(id,track,from);return null;},()->load(false)));load(false);say("Playlist reordered");});
     }
-    void trackMenu(Track track,int index){
-        Boolean override=store==null?null:store.favoriteOverride(track.id);boolean favorite=override==null?track.favorite:override;
-        List<String> labels=new ArrayList<>(List.of("Add to queue","Play next","Play now (keep queue)","Add to playlist…",favorite?"Remove favourite":"Add favourite","Download for offline"));
-        if(queue()||playlist())labels.addAll(List.of("Move up","Move down",queue()?"Remove from queue":"Remove from playlist"));
-        if(section.equals("Offline"))labels.addAll(List.of("Retry download","Remove download from phone"));
-        labels.add("Select multiple tracks");
-        new AlertDialog.Builder(this).setTitle(track.name).setItems(labels.toArray(new String[0]),(d,which)->{
-            if(which==labels.size()-1){selecting=true;selected.add(index);render(false);return;}
-            if(demo){say("Connect to Mixarr to manage your music");return;}
-            switch(which){
-                case 0->enqueue(List.of(track));
-                case 1->{if(player!=null){player.addMediaItem(Math.max(0,player.getCurrentMediaItemIndex()+1),offline.media(track));if(player.getMediaItemCount()==1)resume();say("Added next");}}
-                case 2->{if(player!=null){int at=player.getMediaItemCount();player.addMediaItem(offline.media(track));player.seekTo(at,0);player.prepare();player.play();}}
-                case 3->choosePlaylist(List.of(track));
-                case 4->toggleFavorite(track,!favorite);
-                case 5->download(List.of(track));
-                default->{if(queue()||playlist()){if(which==6)move(index,index-1);else if(which==7)move(index,index+1);else removeIndices(List.of(index));}
-                    else if(section.equals("Offline")){if(which==6)download(List.of(track));else confirmRemoveDownload(track);}}
-            }
-        }).show();
+    ActionPanel trackPanel;
+
+    void trackMenu(Track track, int index) {
+        Boolean override = store == null ? null : store.favoriteOverride(track.id);
+        boolean favorite = override == null ? track.favorite : override;
+        ActionPanel panel = new ActionPanel(this, "TRACK ACTIONS", track.artist, track.name, track.actionDetails());
+        trackPanel = panel;
+        panel.setOnDismissListener(d -> { if (trackPanel == panel) trackPanel = null; });
+        panel.primary("Play now", musicAction(() -> {
+            if (player == null) return;
+            int at = player.getMediaItemCount();
+            player.addMediaItem(offline.media(track));
+            player.seekTo(at, 0);
+            player.prepare();
+            player.play();
+        }));
+        panel.primary("Play next", musicAction(() -> {
+            if (player == null) return;
+            player.addMediaItem(Math.max(0, player.getCurrentMediaItemIndex() + 1), offline.media(track));
+            if (player.getMediaItemCount() == 1) resume();
+            say("Added next");
+        }));
+        panel.group("LIBRARY");
+        panel.row("Add to queue", musicAction(() -> enqueue(List.of(track))));
+        panel.row("Add to playlist…", musicAction(() -> choosePlaylist(List.of(track))));
+        panel.row(favorite ? "Remove favourite" : "Add favourite", musicAction(() -> toggleFavorite(track, !favorite)));
+        panel.row("Select multiple tracks", () -> {
+            selecting = true;
+            selected.add(index);
+            render(false);
+        });
+        if (queue() || playlist()) {
+            panel.group(queue() ? "QUEUE" : "PLAYLIST");
+            if (index > 0) panel.row("Move up", musicAction(() -> move(index, index - 1)));
+            if (index + 1 < shown.size()) panel.row("Move down", musicAction(() -> move(index, index + 1)));
+            panel.row(queue() ? "Remove from queue" : "Remove from playlist",
+                musicAction(() -> removeIndices(List.of(index))));
+        }
+        panel.group("DOWNLOADS");
+        if (section.equals("Offline")) {
+            panel.row("Retry download", musicAction(() -> download(List.of(track))));
+            panel.row("Remove download from phone", musicAction(() -> confirmRemoveDownload(track)));
+        } else {
+            panel.row("Download for offline", musicAction(() -> download(List.of(track))));
+        }
+        panel.show();
     }
+
+    private Runnable musicAction(Runnable action) {
+        return () -> {
+            if (demo) say("Connect to Mixarr to manage your music");
+            else action.run();
+        };
+    }
+
     void clearQueue(){if(player==null||player.getMediaItemCount()==0)return;List<MediaItem> removed=new ArrayList<>();for(int i=0;i<player.getMediaItemCount();i++)removed.add(player.getMediaItemAt(i));player.pause();player.clearMediaItems();setUndo(()->{player.addMediaItems(0,removed);load(false);say("Queue restored");});load(false);say("Queue cleared · Undo available");}
     void removeSelected(){removeIndices(new ArrayList<>(selected));}
     void removeIndices(List<Integer> indices){
@@ -563,5 +597,5 @@ public final class MainActivity extends Activity {
         filtered.sort(section.equals("Artists")&&parent==null?java.util.Comparator.comparing((Track t)->t.artist,String.CASE_INSENSITIVE_ORDER).thenComparing(byTitle):byTitle);return filtered;
     }
     @Override public void onBackPressed(){if(queue()){showMusic();return;}if(searchScreen){closeSearch();return;}if(selecting){selecting=false;selected.clear();render(morePages);}else if(parent!=null||!browseHistory.isEmpty()){backBrowse();}else super.onBackPressed();}
-    @Override protected void onDestroy(){destroyed=true;if(spectrum!=null)spectrum.setPlaybackActive(false);handler.removeCallbacksAndMessages(null);artwork.close();if(controllerFuture!=null)MediaController.releaseFuture(controllerFuture);io.shutdownNow();searchIo.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;if(trackPanel!=null)trackPanel.dismiss();if(spectrum!=null)spectrum.setPlaybackActive(false);handler.removeCallbacksAndMessages(null);artwork.close();if(controllerFuture!=null)MediaController.releaseFuture(controllerFuture);io.shutdownNow();searchIo.shutdownNow();super.onDestroy();}
 }

@@ -6,7 +6,6 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.GraphicsEnvironment;
 import java.awt.KeyboardFocusManager;
-import java.awt.Rectangle;
 import java.awt.event.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -318,7 +317,7 @@ final class DesktopApp {
         libraryProgressPanel.setVisible(false);
         libraryProgress.getAccessibleContext().setAccessibleName("Library download progress");
         panel.add(column(row(musicConnection, button("Demo", this::demo), button("Refresh", () -> loadMusic(music.anchor())), online, mixarr.summary()),
-            row(back, section, lcd("Search", 12), search, select, metal("⋮", "Music actions", () -> musicMenu(null))), libraryProgressPanel), BorderLayout.NORTH);
+            row(back, section, lcd("Search", 12), search, select, metal("⋮", "Music actions", this::musicMenu)), libraryProgressPanel), BorderLayout.NORTH);
         JPanel browser = new JPanel(new BorderLayout(3, 0));
         browser.add(music.scroll);
         browser.add(letters, BorderLayout.EAST);
@@ -370,7 +369,7 @@ final class DesktopApp {
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(row(queueDeck, button("Save as playlist", this::saveQueue), button("Clear queue", this::clearQueue),
             button("Undo", () -> { Runnable action = undo; undo = null; if (action != null) action.run(); }),
-            button("Actions", () -> queueMenu(null))), BorderLayout.NORTH);
+            button("Actions", this::queueMenu)), BorderLayout.NORTH);
         panel.add(queue.scroll);
         return DesktopTheme.panel("MIXARR PLAYLIST", panel);
     }
@@ -799,55 +798,68 @@ final class DesktopApp {
         say(tracks.size() == 1 ? "Queued · " + tracks.get(0).name : "Queued " + tracks.size() + " tracks");
     }
 
-    private void musicMenu(MouseEvent event) {
+    private void musicMenu() {
         if (musicDeck == null) return;
-        List<Track> selected = music.list.getSelectedValuesList();
-        List<Track> tracks = selected.stream().filter(t -> t.type.equals("Audio")).toList();
+        List<Track> tracks = music.list.getSelectedValuesList().stream().filter(t -> t.type.equals("Audio")).toList();
         List<Track> all = music.values().stream().filter(t -> t.type.equals("Audio")).toList();
-        JPopupMenu menu = new JPopupMenu();
+        if (demo && all.isEmpty()) return;
+        DesktopActions menu = tracks.isEmpty()
+            ? new DesktopActions(frame, "MUSIC ACTIONS", "", parent == null ? "Music library" : parent.name, "")
+            : trackPanel(tracks);
         if (!tracks.isEmpty()) {
-            item(menu, "Add selected to queue", () -> append(tracks, false, false));
-            item(menu, "Play next", () -> append(tracks, true, false));
-            item(menu, "Play now", () -> append(tracks, true, true));
+            menu.primary("Play now", () -> append(tracks, true, true));
+            menu.primary("Play next", () -> append(tracks, true, false));
+            menu.group("LIBRARY");
+            menu.row(tracks.size() == 1 ? "Add to queue" : "Add selected to queue", () -> append(tracks, false, false));
             if (!demo) {
-                item(menu, "Add to playlist", () -> addToPlaylist(tracks));
-                item(menu, "Download / retry selected", () -> downloadTracks(tracks));
+                menu.row("Add to playlist", () -> addToPlaylist(tracks));
+                if (tracks.size() == 1) {
+                    Track track = tracks.get(0);
+                    menu.row(isFavorite(track) ? "Remove favourite" : "Add favourite", () -> favorite(track));
+                }
+                menu.group("DOWNLOADS");
+                menu.row("Download / retry selected", () -> downloadTracks(tracks));
                 if (tracks.stream().anyMatch(t -> !musicDeck.downloads.label(t.id).isBlank()))
-                    item(menu, "Remove selected desktop copies", () -> removeCopies(musicDeck, tracks.stream().map(t -> t.id).toList()));
-                if (tracks.size() == 1) item(menu, "Toggle favourite", () -> favorite(tracks.get(0)));
-            }
-        }
-        if (!all.isEmpty()) {
-            item(menu, "Add all to queue", () -> append(all, false, false));
-            menu.getComponent(menu.getComponentCount() - 1).setEnabled(!libraryIncomplete);
-            if (!demo) {
-                item(menu, "Download this view", () -> downloadTracks(all));
-                menu.getComponent(menu.getComponentCount() - 1).setEnabled(!libraryIncomplete);
+                    menu.row("Remove selected desktop copies", () -> removeCopies(musicDeck, tracks.stream().map(t -> t.id).toList()));
             }
         }
         if (!demo) {
-            item(menu, "Create playlist", () -> createPlaylist(tracks));
+            menu.group("PLAYLIST");
             if (parent != null && parent.type.equals("Playlist")) {
-                item(menu, "Rename playlist", this::renamePlaylist);
-                item(menu, "Duplicate playlist", () -> {
-                    if (libraryIncomplete) { say("The full playlist is still loading. Refresh to retry if loading failed."); return; }
-                    createPlaylist(all);
-                });
-                if (!tracks.isEmpty()) item(menu, "Remove playlist entries", () -> removePlaylist(tracks));
                 if (tracks.size() == 1) {
-                    item(menu, "Move playlist entry up", () -> movePlaylist(tracks.get(0), -1));
-                    item(menu, "Move playlist entry down", () -> movePlaylist(tracks.get(0), 1));
+                    menu.row("Move playlist entry up", () -> movePlaylist(tracks.get(0), -1));
+                    menu.row("Move playlist entry down", () -> movePlaylist(tracks.get(0), 1));
                 }
-                item(menu, "Undo last removal", () -> { Runnable action = undo; undo = null; if (action != null) action.run(); });
+                if (!tracks.isEmpty()) menu.row("Remove playlist entries", () -> removePlaylist(tracks));
+                menu.row("Undo last removal", () -> { Runnable action = undo; undo = null; if (action != null) action.run(); }).setEnabled(undo != null);
+                menu.row("Rename playlist", this::renamePlaylist);
+                menu.row("Duplicate playlist", () -> createPlaylist(all)).setEnabled(!libraryIncomplete);
             }
+            menu.row("Create playlist", () -> createPlaylist(tracks));
         }
-        show(menu, event, music.list);
+        if (!all.isEmpty()) {
+            menu.group("ENTIRE VIEW");
+            menu.row("Add all to queue", () -> append(all, false, false)).setEnabled(!libraryIncomplete);
+            if (!demo) menu.row("Download this view", () -> downloadTracks(all)).setEnabled(!libraryIncomplete);
+        }
+        menu.open();
+    }
+
+    private DesktopActions trackPanel(List<Track> tracks) {
+        Track first = tracks.get(0);
+        return tracks.size() == 1
+            ? new DesktopActions(frame, "TRACK ACTIONS", first.artist, first.name, first.actionDetails())
+            : new DesktopActions(frame, "TRACK ACTIONS", "", tracks.size() + " tracks selected", "First track · " + first.name);
+    }
+
+    private boolean isFavorite(Track track) {
+        Boolean override = musicDeck.store.favoriteOverride(track.id);
+        return override == null ? favoriteOverrides.optBoolean(track.id, track.favorite) : override;
     }
 
     private void favorite(Track track) {
         DesktopPlayer.Deck deck = musicDeck;
-        Boolean old = deck.store.favoriteOverride(track.id);
-        boolean value = !(old == null ? favoriteOverrides.optBoolean(track.id, track.favorite) : old);
+        boolean value = !isFavorite(track);
         deck.store.editFavorite(track, value);
         favoriteOverrides.put(track.id, value);
         music.list.repaint();
@@ -936,22 +948,26 @@ final class DesktopApp {
         queue.set(deck == null ? List.of() : deck.queue, anchor);
     }
 
-    private void queueMenu(MouseEvent event) {
+    private void queueMenu() {
         DesktopPlayer.Deck deck = selectedQueue();
         List<DesktopPlayer.Entry> entries = queue.list.getSelectedValuesList();
         if (deck == null || entries.isEmpty()) return;
         DesktopPlayer.Entry selected = entries.get(0);
-        JPopupMenu menu = new JPopupMenu();
-        item(menu, "Play now", () -> player.start(deck, deck.find(selected.key()), deck.resume(selected.track())));
-        item(menu, "Move up", () -> moveEntry(deck.find(selected.key()), deck.find(selected.key()) - 1));
-        item(menu, "Move down", () -> moveEntry(deck.find(selected.key()), deck.find(selected.key()) + 1));
+        List<Track> tracks = entries.stream().map(DesktopPlayer.Entry::track).toList();
+        DesktopActions menu = deck == musicDeck ? trackPanel(tracks)
+            : new DesktopActions(frame, "QUEUE ACTIONS", selected.track().artist, selected.track().name,
+                entries.size() == 1 ? selected.track().actionDetails() : entries.size() + " episodes selected");
+        menu.primary("Play now", () -> player.start(deck, deck.find(selected.key()), deck.resume(selected.track())));
+        menu.group("QUEUE");
+        menu.row("Move up", () -> moveEntry(deck.find(selected.key()), deck.find(selected.key()) - 1));
+        menu.row("Move down", () -> moveEntry(deck.find(selected.key()), deck.find(selected.key()) + 1));
+        menu.row("Remove selected", () -> removeQueue(deck, entries));
         if (deck == musicDeck && !demo) {
-            List<Track> tracks = entries.stream().map(DesktopPlayer.Entry::track).toList();
-            item(menu, "Download selected", () -> downloadTracks(tracks));
-            item(menu, "Add selected to playlist", () -> addToPlaylist(tracks));
+            menu.group("LIBRARY");
+            menu.row("Add selected to playlist", () -> addToPlaylist(tracks));
+            menu.row("Download selected", () -> downloadTracks(tracks));
         }
-        item(menu, "Remove selected", () -> removeQueue(deck, entries));
-        show(menu, event, queue.list);
+        menu.open();
     }
 
     private void moveEntry(int from, int to) {
@@ -1142,92 +1158,31 @@ final class DesktopApp {
             "", "Podcast", "", (long)(episode.optDouble("duration", 0) * 1000));
     }
 
-    private void episodeMenu(MouseEvent event) {
+    private void episodeMenu() {
         JSONObject episode = episodes.list.getSelectedValue();
         if (podcasts == null || episode == null) return;
         String id = episode.optString("id");
         EpisodeActions info = new EpisodeActions(podcasts.episode(id));
-        JDialog dialog = new JDialog(frame, "Episode actions", true);
-        dialog.setUndecorated(true);
-        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        JPanel panel = new JPanel(new BorderLayout(0, 6));
-        panel.setBorder(BorderFactory.createCompoundBorder(bevel(false), BorderFactory.createEmptyBorder(8, 10, 10, 10)));
-        JPanel header = new JPanel(new BorderLayout(8, 0));
-        header.add(new Rail("EPISODE ACTIONS"));
-        header.add(button("Close", dialog::dispose), BorderLayout.EAST);
-        panel.add(header, BorderLayout.NORTH);
-
-        JPanel display = new JPanel(new java.awt.GridLayout(0, 1, 0, 3));
-        display.setBackground(LCD);
-        display.setBorder(BorderFactory.createCompoundBorder(bevel(true), BorderFactory.createEmptyBorder(9, 12, 9, 12)));
-        if (!info.show.isBlank()) {
-            JLabel show = lcd(info.show, 13);
-            show.setForeground(INK);
-            display.add(show);
-        }
-        JLabel name = lcd(info.title, 16);
-        display.add(name);
-        JLabel state = lcd(info.status, 13);
-        state.setForeground(GOLD);
-        display.add(state);
-        panel.add(display);
-
-        JPanel body = new JPanel();
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        JPanel primary = new JPanel(new java.awt.GridLayout(1, 0, 6, 0));
+        DesktopActions menu = new DesktopActions(frame, "EPISODE ACTIONS", info.show, info.title, info.status);
         if (playable(episode))
-            primary.add(episodeButton(dialog, info.playLabel, () -> playEpisode(episode)));
-        primary.add(episodeButton(dialog, "Mark played", () -> mark(episode, "played")));
-        body.add(primary);
-        JPanel listening = episodeGroup(body, "LISTENING");
-        episodeRow(listening, dialog, "Dismiss from inbox", () -> mark(episode, "dismissed"));
-        episodeRow(listening, dialog, "Mark unplayed / reset position", () -> mark(episode, "reset"));
-        JPanel downloads = episodeGroup(body, "DOWNLOADS");
+            menu.primary(info.playLabel, () -> playEpisode(episode));
+        menu.primary("Mark played", () -> mark(episode, "played"));
+        menu.group("LISTENING");
+        menu.row("Dismiss from inbox", () -> mark(episode, "dismissed"));
+        menu.row("Mark unplayed / reset position", () -> mark(episode, "reset"));
+        menu.group("DOWNLOADS");
         if (episode.optBoolean("downloaded") && !podcastDeck.downloads.complete(id))
-            episodeRow(downloads, dialog, "Download / retry desktop copy", () -> {
+            menu.row("Download / retry desktop copy", () -> {
                 podcastDeck.downloads.enqueue(id);
                 refreshDownloadLabels();
             });
         if (!podcastDeck.downloads.label(id).isBlank())
-            episodeRow(downloads, dialog, "Remove desktop copy", () -> removeCopies(podcastDeck, List.of(id)));
-        episodeRow(downloads, dialog, "Download on server", () -> {
+            menu.row("Remove desktop copy", () -> removeCopies(podcastDeck, List.of(id)));
+        menu.row("Download on server", () -> {
             if (confirm("Download episode on server?", info.title)) archiveEpisode(episode);
         });
-        panel.add(body, BorderLayout.SOUTH);
-        dialog.setContentPane(panel);
-        dialog.getRootPane().registerKeyboardAction(e -> dialog.dispose(),
-            KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
-        dialog.pack();
-        dialog.setSize(410, dialog.getHeight());
-        dialog.setLocationRelativeTo(frame);
-        dialog.setVisible(true);
+        menu.open();
     }
-
-    private static JButton episodeButton(JDialog dialog, String label, Runnable action) {
-        return button(label, () -> { dialog.dispose(); action.run(); });
-    }
-
-    private static JPanel episodeGroup(JPanel body, String title) {
-        Rail rail = new Rail(title);
-        rail.setAlignmentX(Component.CENTER_ALIGNMENT);
-        rail.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
-        body.add(rail);
-        JPanel rows = new JPanel(new java.awt.GridLayout(0, 1, 0, 1));
-        rows.setBorder(bevel(true));
-        body.add(rows);
-        return rows;
-    }
-
-    private static void episodeRow(JPanel group, JDialog dialog, String label, Runnable action) {
-        JButton row = new JButton(label);
-        row.setHorizontalAlignment(SwingConstants.LEFT);
-        row.setBackground(BG);
-        row.setForeground(INK);
-        row.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
-        row.addActionListener(e -> { dialog.dispose(); action.run(); });
-        group.add(row);
-    }
-
 
     private void mark(JSONObject episode, String action) {
         PodcastState connection = podcasts;
@@ -1935,13 +1890,6 @@ final class DesktopApp {
         menu.add(item);
     }
 
-    private static void show(JPopupMenu menu, MouseEvent event, JList<?> list) {
-        if (event == null) {
-            Rectangle area = list.getVisibleRect();
-            menu.show(list, area.x + 12, area.y + 12);
-        } else menu.show(list, event.getX(), event.getY());
-    }
-
     static void listen(JTextField field, Runnable run) {
         field.getDocument().addDocumentListener(new DocumentListener() {
             public void insertUpdate(DocumentEvent event) { run.run(); }
@@ -2090,17 +2038,17 @@ final class DesktopApp {
             });
         }
 
-        void menu(Consumer<MouseEvent> menu) {
+        void menu(Runnable menu) {
             list.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_F10, InputEvent.SHIFT_DOWN_MASK), "menu");
             list.getActionMap().put("menu", new AbstractAction() {
-                @Override public void actionPerformed(ActionEvent event) { menu.accept(null); }
+                @Override public void actionPerformed(ActionEvent event) { menu.run(); }
             });
             list.addMouseListener(new MouseAdapter() {
                 private void popup(MouseEvent event) {
                     if (!event.isPopupTrigger()) return;
                     int index = list.locationToIndex(event.getPoint());
                     if (index >= 0 && !list.isSelectedIndex(index)) list.setSelectedIndex(index);
-                    menu.accept(event);
+                    menu.run();
                 }
                 @Override public void mousePressed(MouseEvent event) { popup(event); }
                 @Override public void mouseReleased(MouseEvent event) { popup(event); }

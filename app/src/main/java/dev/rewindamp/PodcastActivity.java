@@ -201,100 +201,35 @@ public final class PodcastActivity extends Activity {
     void episodeMenu(JSONObject episode) {
         String id = episode.optString("id");
         EpisodeActions info = new EpisodeActions(library.episode(id));
-        android.app.Dialog dialog = new android.app.Dialog(this);
+        ActionPanel dialog = new ActionPanel(this, "EPISODE ACTIONS", info.show, info.title, info.status);
         episodePanel = dialog;
-        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        dialog.setCanceledOnTouchOutside(true);
         dialog.setOnDismissListener(d -> { if (episodePanel == d) episodePanel = null; });
-        LinearLayout panel = column();
-        panel.setBackground(Retro.bevel(Retro.PANEL, false));
-        panel.setPadding(dp(10), dp(4), dp(10), dp(6));
-        LinearLayout header = row();
-        weighted(header, new Retro.Rail(this, "EPISODE ACTIONS"), 32);
-        header.addView(Retro.action(this, "CLOSE", dialog::dismiss));
-        panel.addView(header);
+        if (episode.optBoolean("downloaded") || library.complete(id))
+            dialog.primary(info.playLabel, () -> play(episode));
+        dialog.primary("Mark played", () -> mark(episode, "played"));
+        dialog.group("LISTENING");
+        dialog.row("Dismiss from inbox", () -> mark(episode, "dismissed"));
+        dialog.row("Mark unplayed / reset position", () -> mark(episode, "reset"));
 
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout body = column();
-        scroll.addView(body);
-        panel.addView(scroll);
-        LinearLayout display = column();
-        display.setBackground(Retro.bevel(Retro.LCD, true));
-        display.setPadding(dp(12), dp(10), dp(12), dp(10));
-        if (!info.show.isBlank()) {
-            TextView show = text(info.show, 12, Retro.WHITE);
-            show.setSingleLine();
-            show.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            display.addView(show);
-        }
-        TextView name = text(info.title, 16, Retro.GREEN);
-        name.setMaxLines(3);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        name.setPadding(0, dp(4), 0, dp(6));
-        display.addView(name);
-        display.addView(text(info.status, 12, Retro.GOLD));
-        body.addView(display);
-
-        if (episode.optBoolean("downloaded") || library.complete(id)) {
-            LinearLayout actions = row();
-            primary(actions, info.playLabel, dialog, () -> play(episode));
-            primary(actions, "Mark played", dialog, () -> mark(episode, "played"));
-            body.addView(actions);
-        } else {
-            primary(body, "Mark played", dialog, () -> mark(episode, "played"));
-        }
-        LinearLayout listening = actionGroup(body, "LISTENING");
-        actionRow(listening, "Dismiss from inbox", dialog, () -> mark(episode, "dismissed"));
-        actionRow(listening, "Mark unplayed / reset position", dialog, () -> mark(episode, "reset"));
-
-        LinearLayout downloads = actionGroup(body, "DOWNLOADS");
+        dialog.group("DOWNLOADS");
         var copy = library.download(id);
         if (!library.complete(id) && episode.optBoolean("downloaded")) {
             boolean failed = copy != null && copy.state == androidx.media3.exoplayer.offline.Download.STATE_FAILED;
-            actionRow(downloads, failed ? "Retry phone download" : "Download copy to phone", dialog, () -> downloadEpisode(episode));
+            dialog.row(failed ? "Retry phone download" : "Download copy to phone", () -> downloadEpisode(episode));
         }
-        if (copy != null) actionRow(downloads, "Remove copy from phone", dialog, () ->
+        if (copy != null) dialog.row("Remove copy from phone", () ->
             new AlertDialog.Builder(this).setTitle("Remove phone copy?")
                 .setMessage("Listening history and the server archive are retained.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d,w) -> {
                     library.remove(id);
                     say("Phone copy removal queued");
                 }).show());
-        actionRow(downloads, "Download on server", dialog, () -> request(connection -> {
+        dialog.row("Download on server", () -> request(connection -> {
             connection.api.request("/api/episodes/" + id + "/download", new JSONObject());
             return "Server download queued";
         }));
 
-        dialog.setContentView(panel);
-        android.view.Window window = dialog.getWindow();
-        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-        window.setLayout(Math.min(dp(420), root.getWidth() - dp(24)), -2);
         dialog.show();
-    }
-
-    private void primary(LinearLayout parent, String label, android.app.Dialog dialog, Runnable action) {
-        Button control = button(label, () -> { dialog.dismiss(); action.run(); });
-        control.setTextSize(14);
-        if (parent.getOrientation() == LinearLayout.HORIZONTAL) weighted(parent, control, 50);
-        else parent.addView(control, new LinearLayout.LayoutParams(-1, dp(50)));
-    }
-
-    private LinearLayout actionGroup(LinearLayout body, String title) {
-        body.addView(new Retro.Rail(this, title), new LinearLayout.LayoutParams(-1, dp(28)));
-        LinearLayout group = column();
-        group.setBackground(Retro.bevel(Retro.BG, true));
-        group.setPadding(dp(2), dp(2), dp(2), dp(2));
-        body.addView(group);
-        return group;
-    }
-
-    private void actionRow(LinearLayout group, String label, android.app.Dialog dialog, Runnable action) {
-        if (group.getChildCount() > 0) Retro.divider(group);
-        TextView control = Retro.action(this, label, () -> { dialog.dismiss(); action.run(); });
-        control.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        control.setTextSize(15);
-        control.setTextColor(Retro.WHITE);
-        group.addView(control);
     }
 
     private void downloadEpisode(JSONObject episode) {
